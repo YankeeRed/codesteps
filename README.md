@@ -1,0 +1,36 @@
+# CodeSteps
+
+An Android app that teaches programming in short, playful lessons, from the first `print()` to
+algorithms. Learners climb a mountain trail with Bit the goat and earn XP, hearts and streaks.
+Real Python runs on the phone, so lessons work offline.
+
+The course has 9 units and 27 lessons in three tiers: Beginner, Intermediate and Advanced.
+
+## Install and update
+
+Every push to the default branch publishes a signed `codesteps.apk` under **Releases**. The app checks
+for a newer release when it opens (and under Me → Check for updates), downloads it, verifies its
+checksum and opens Android's installer. Progress is kept.
+
+This needs two one-time settings:
+
+1. **Signing key.** Settings → Secrets and variables → Actions → New repository secret. Name it
+   `SIGNING_KEY`, with the value `<password>:<base64 of the keystore>` (key alias `codesteps`). Keep a
+   backup: Android only accepts updates signed with the same key.
+2. **Public repository.** The app reads releases without signing in, so it cannot see private ones.
+
+Every push also builds a test APK, found under Artifacts on the run's page. It installs as a separate
+app and does not update itself.
+
+## Develop
+
+    npm install
+    npm run dev      # the app in a browser
+    npm test         # progress logic, and every exercise run through real Python
+    npm run build && npx cap sync android   # then open android/ in Android Studio
+
+## Add lessons
+
+Lessons are plain data in `src/content/`, with the exercise types described in `types.ts`. `npm test`
+checks that expected output is what Python prints, that puzzles have exactly one answer, and that code
+tasks accept their solution but not their starter code.

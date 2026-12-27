@@ -1,0 +1,54 @@
+# Every push: test the course and build an installable test APK (see the run's Artifacts).
+# Pushes to the default branch also publish a signed release, which installed apps offer as an update.
+name: Android
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx cap sync android
+
+      - name: Build the test APK
+        working-directory: android
+        run: ./gradlew assembleDebug -PbuildNumber=${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: codesteps-test-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Publish a release
+        if: github.ref_name == github.event.repository.default_branch && env.SIGNING_KEY != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: v0.1.${{ github.run_number }}
+        run: |
+          export KEYSTORE_FILE="$RUNNER_TEMP/codesteps.keystore"
+          export KEYSTORE_PASSWORD="${SIGNING_KEY%%:*}"
+          echo "::add-mask::$KEYSTORE_PASSWORD"
+          printf '%s' "${SIGNING_KEY#*:}" | base64 -d > "$KEYSTORE_FILE"
+          (cd android && ./gradlew assembleRelease -PbuildNumber=${{ github.run_number }})
+          cp android/app/build/outputs/apk/release/app-release.apk codesteps.apk
+          gh release create "$VERSION" codesteps.apk --target "$GITHUB_SHA" --title "CodeSteps ${VERSION#v}" --notes "$(git log -1 --format=%s)"
