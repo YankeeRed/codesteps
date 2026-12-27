@@ -151,6 +151,24 @@ describe('stepping through code', () => {
     expect(trace('x = 1\nprint(y)')).toMatchObject({ kind: 'NameError', line: 2 });
     expect(trace('print(').kind).toBe('SyntaxError');
   });
+  it('explains lines with their real values', () => {
+    const says = (code: string) => trace(code).steps.map(s => s.say);
+    expect(says('print(6 * 7)')[0]).toBe('`6 * 7` is `42`. `print` shows `42` on the screen.');
+    expect(says('a = 10\na = a + 5').slice(0, 2)).toEqual(['Store `10` in `a`.', '`a` is `10`, so `a + 5` is `15`. Store `15` in `a`.']);
+    expect(says('x = 3\nif x > 5:\n    print(1)')[1]).toBe('Is `x > 5` true? `x` is `3`, so no. Skip the indented lines.');
+    expect(says('n = "Bo"\nprint(f"Hi {n}")')[1]).toContain('`f"Hi {n}"` is');
+    expect(says('t = 2\nt += 3')[1]).toBe('`t` is `2`. After this line, `t` is `5`.');
+  });
+  it('explaining a line never changes the program', () => {
+    const t = trace('it = iter([1, 2])\nprint(next(it))\nn = [1]\nn += [2]\nprint(n)\nx = 9 ** 9\nprint(len("a" * 10 ** 6))');
+    expect(t.kind).toBeNull();
+    expect(t.steps.at(-1)!.out).toBe('1\n[1, 2]\n1000000\n');
+  });
+  it('has an explanation for every line in the course', () => {
+    const codes = [...Object.values(walks).map(w => w.parts.map(p => p[0]).join('\n')), ...topics.flatMap(t => t.examples.map(e => e.code)), ...stops.flatMap(s => s.lesson.items.flatMap(i => (i.t === 'learn' && i.code ? [i.code] : i.t === 'output' ? [i.code] : i.t === 'code' ? [i.solution] : [])))];
+    const vague = codes.flatMap(c => trace(c).steps.filter(s => s.say === 'Run this line.').map(s => c.split('\n')[s.line! - 1]));
+    expect(vague).toEqual([]);
+  });
   it('matches the real output of every example in the course', () => {
     const codes = [...topics.flatMap(t => t.examples.map(e => e.code)), ...stops.flatMap(s => s.lesson.items.flatMap(i => (i.t === 'learn' && i.code ? [i.code] : i.t === 'output' ? [i.code] : [])))];
     for (const c of codes) { const t = trace(c); if (!t.cut) expect(t.steps.at(-1)!.out, c).toBe(run(c).out); }

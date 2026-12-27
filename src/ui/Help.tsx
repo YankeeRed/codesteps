@@ -4,6 +4,7 @@ import { errorGuide, topics, type Topic } from '../content/guide';
 import type { Practice } from '../content/types';
 import { explainError, fillCode, type Trace } from '../lib/grade';
 import { tracePython } from '../runner';
+import { Goat } from './Goat';
 import { Icon } from './icons';
 import { HelpContext, useHelp, type HelpView } from './store';
 import { CodeBlock, Rich, highlight } from './text';
@@ -44,14 +45,14 @@ export function HelpProvider({ children }: { children: ReactNode }) {
   return (
     <HelpContext.Provider value={open}>
       {children}
-      {view && <Sheet key={JSON.stringify(view)} title={view.kind === 'steps' ? 'Step through the code' : view.kind === 'hints' ? 'Help' : titleOf(topicOf(view.id).id)} close={() => open(null)}>
-        {view.kind === 'steps' ? <Steps code={view.code} /> : view.kind === 'hints' ? <Hints ex={view.ex} id={view.id} /> : <TopicView topic={topicOf(view.id)} />}
+      {view && <Sheet key={JSON.stringify(view)} tall={view.kind === 'steps'} title={view.kind === 'steps' ? 'Step through the code' : view.kind === 'hints' ? 'Help' : titleOf(topicOf(view.id).id)} close={() => open(null)}>
+        {view.kind === 'steps' ? <Steps code={view.code} close={() => open(null)} /> : view.kind === 'hints' ? <Hints ex={view.ex} id={view.id} /> : <TopicView topic={topicOf(view.id)} />}
       </Sheet>}
     </HelpContext.Provider>
   );
 }
 
-function Sheet({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+function Sheet({ title, tall, close, children }: { title: string; tall: boolean; close: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const shut = useRef(close);
   shut.current = close;
@@ -74,7 +75,7 @@ function Sheet({ title, close, children }: { title: string; close: () => void; c
   }, []);
   return (
     <div className="veil low" onClick={e => { if (e.target === e.currentTarget) close(); }}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={box}>
+      <div className={`sheet ${tall ? 'tall' : ''}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={box}>
         <header><h2>{title}</h2><button className="icon" aria-label="Close" onClick={close}><Icon name="close" /></button></header>
         <div className="inside">{children}</div>
       </div>
@@ -117,7 +118,7 @@ export function TopicView({ topic }: { topic: Topic }) {
   );
 }
 
-export function Steps({ code }: { code: string }) {
+export function Steps({ code, close }: { code: string; close: () => void }) {
   const [trace, setTrace] = useState<Trace | null>(null);
   const [at, setAt] = useState(0);
   const now = useRef<HTMLLIElement>(null);
@@ -129,35 +130,44 @@ export function Steps({ code }: { code: string }) {
   useEffect(() => { now.current?.scrollIntoView({ block: 'nearest' }); }, [at, trace]);
 
   if (!trace) return <p role="status">Running the code… The first run takes a few seconds.</p>;
-  const { steps } = trace, step = steps[at], last = at >= steps.length - 1;
+  const { steps } = trace, step = steps[at], prev = steps[at - 1], last = at >= steps.length - 1;
   const line = step?.line ?? (last ? trace.line : null);
-  const before = new Map(steps[at - 1]?.vars), sameCall = steps[at - 1]?.calls.join() === step?.calls.join();
-  const fn = step?.calls.at(-1);
-  const say = !step ? 'Nothing ran.'
-    : step.returned !== null ? `${fn}() is done and gives back ${step.returned}`
-    : step.line === null ? (trace.kind ? 'The program stopped with an error.' : 'The program is finished.')
-    : `Next up is line ${step.line}${fn && fn[0] !== '<' ? `, inside ${fn}()` : ''}`;
+  const before = new Map(prev?.vars), sameCall = prev?.calls.join() === step?.calls.join();
+  const fn = step?.calls.at(-1), named = fn && fn[0] !== '<' ? fn : undefined;
+  const heading = !step ? 'Nothing ran' : step.returned !== null ? `${fn}() is done` : step.line === null ? (trace.kind ? 'Stopped by an error' : 'Finished') : `Line ${step.line}${named ? `, inside ${named}()` : ''}`;
+  const say = !step || (step.line === null && trace.kind) ? 'See the message under the output.'
+    : step.returned !== null ? `It gives back \`${step.returned.replaceAll('`', "'")}\`.`
+    : step.line === null ? 'There are no lines left to run. The output shows everything that was printed.'
+    : step.say;
+  const seenOut = prev?.out.length ?? 0, out = step?.out ?? '';
 
   return (
-    <div className="steps">
-      <ol className="listing">{code.trimEnd().split('\n').map((l, i) => (
-        <li key={i} ref={line === i + 1 ? now : undefined} className={line === i + 1 ? (step?.line === null ? 'bad' : 'now') : ''}><i>{i + 1}</i><code>{highlight(l)}</code></li>
-      ))}</ol>
-      <p className="say" role="status">{say}</p>
-      <div className="pace">
-        <button className="btn" disabled={at === 0} onClick={() => setAt(at - 1)}>Back</button>
-        <button className="btn go" disabled={last} onClick={() => setAt(at + 1)}>Next step</button>
+    <>
+      <div className="steps">
+        <ol className="listing">{code.trimEnd().split('\n').map((l, i) => (
+          <li key={i} ref={line === i + 1 ? now : undefined} className={line === i + 1 ? (step?.line === null ? 'bad' : 'now') : ''}><i>{i + 1}</i><code>{highlight(l)}</code></li>
+        ))}</ol>
+        <aside className="aid" role="status"><Goat size={48} mood={last ? (trace.kind ? 'sad' : 'cheer') : 'happy'} /><div><b>{heading}</b><p><Rich>{say}</Rich></p></div></aside>
+        <div className="terminal"><b>Output so far</b><pre tabIndex={0}>{out ? <>{out.slice(0, seenOut)}<mark>{out.slice(seenOut)}</mark></> : '(nothing printed yet)'}</pre>
+          {last && trace.kind && <p className="err">{explainError(trace)}</p>}</div>
+        {steps.some(s => s.vars.length) && (
+          <>
+            <h3>Variables{named ? ` in ${named}()` : ''}</h3>
+            {step.vars.length ? (
+              <dl className="vars">{step.vars.map(([k, v]) => <div key={k} className={at > 0 && sameCall && before.get(k) !== v ? 'new' : ''}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+            ) : <p className="aim">None yet</p>}
+          </>
+        )}
+        {!!step && step.calls.length > 1 && <p className="aim">Waiting calls: <code>{step.calls.map(c => `${c}()`).join(' → ')}</code></p>}
+        {trace.cut && last && <p className="aim">The program goes on, but only the start is shown.</p>}
       </div>
-      <input type="range" aria-label="Step" min={0} max={Math.max(0, steps.length - 1)} value={at} onChange={e => setAt(Number(e.target.value))} />
-      <p className="aim">Step {steps.length ? at + 1 : 0} of {steps.length}{trace.cut && '. The program goes on, but only the start is shown.'}</p>
-      {!!step?.calls.length && step.calls.length > 1 && <p className="aim">Waiting calls: <code>{step.calls.map(c => `${c}()`).join(' → ')}</code></p>}
-      <h3>Variables{fn && fn[0] !== '<' ? ` in ${fn}()` : ''}</h3>
-      {step?.vars.length ? (
-        <dl className="vars">{step.vars.map(([k, v]) => <div key={k} className={sameCall && before.get(k) !== v ? 'new' : ''}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-      ) : <p className="aim">None yet</p>}
-      <div className="terminal"><b>Output so far</b><pre tabIndex={0}>{step?.out || '(nothing printed)'}</pre>
-        {last && trace.kind && <p className="err">{explainError(trace)}</p>}</div>
-    </div>
+      <footer className="pace">
+        <label htmlFor="step">Step {steps.length ? at + 1 : 0} of {steps.length}
+          <input id="step" type="range" min={0} max={Math.max(0, steps.length - 1)} value={at} onChange={e => setAt(Number(e.target.value))} /></label>
+        <button className="btn" disabled={at === 0} onClick={() => setAt(at - 1)}>Back</button>
+        <button className="btn go" onClick={() => (last ? close() : setAt(at + 1))}>{last ? 'Done' : 'Next step'}</button>
+      </footer>
+    </>
   );
 }
 

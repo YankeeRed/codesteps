@@ -9,6 +9,8 @@ export type RunResult = {
 export type Step = {
   /** The line about to run, or null once the program has ended. */
   line: number | null; vars: [string, string][]; out: string; calls: string[]; returned: string | null;
+  /** What the line is about to do, in plain words. */
+  say: string;
 };
 export type Trace = { steps: Step[]; error: string | null; kind: string | null; line: number | null; cut: boolean };
 
