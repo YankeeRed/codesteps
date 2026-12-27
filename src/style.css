@@ -208,3 +208,12 @@ details { border: 2px solid var(--line); border-radius: 16px; } summary { paddin
 .aid > div { flex: 1; display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); } .aid .label { font-size: 14px; font-weight: 600; margin-top: 4px; }
 .aid .code { padding: 10px 14px; font-size: 15px; white-space: pre-wrap; border-radius: 12px; overflow-wrap: anywhere; }
 .aid .raw { border: 0; font-size: 14px; } .aid .raw summary { padding: 10px 0; color: #6d4a22; } .aid .raw p { font-family: var(--mono); overflow-wrap: anywhere; }
+
+/* Tests and the daily review */
+.node.test { border-radius: 24px; } .node.test.open { background: var(--deep); color: #ffd978; box-shadow: 0 7px 0 #061f1e; }
+.daily { position: fixed; inset: auto 12px calc(74px + var(--bottom)); z-index: 4; max-width: 440px; margin: auto; display: flex; align-items: center; gap: 14px; text-align: left; padding: 12px 18px; border-radius: 18px; background: #fff; box-shadow: 0 4px 0 #0005; font-size: 14px; color: var(--soft); }
+.daily span { flex: 1; } .daily span b { display: block; font-size: 16px; color: var(--ink); } .daily > b { font-size: 16px; color: var(--orange-deep); } .daily svg { color: var(--orange-deep); }
+.daily:active { transform: translateY(4px); box-shadow: none; }
+.score { list-style: none; margin: 0; padding: 0; width: 100%; text-align: left; } .score li { display: flex; align-items: center; justify-content: space-between; min-height: 64px; border-bottom: 2px solid var(--line); }
+.score li > div { display: grid; } .score span { font-size: 14px; color: var(--soft); } .score svg { color: var(--good); margin-right: 14px; }
+.again.extra { color: var(--pine); }

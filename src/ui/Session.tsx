@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { findPractice, isPractice, stops } from '../content';
-import type { Item, Learn, Practice } from '../content/types';
+import { findPractice, isPractice, practiceIds, stops, units } from '../content';
+import { extra } from '../content/extra';
+import type { Item, Learn, Practice, Unit } from '../content/types';
 import { walks, type Walk } from '../content/walks';
 import * as P from '../lib/progress';
 import { play } from '../lib/sound';
@@ -14,17 +15,18 @@ import { go, goHome, useHelp, useStore } from './store';
 import { CodeBlock, Rich, highlight } from './text';
 
 /** `reminder` marks a guided question: it shows the idea just taught and costs no heart. */
-type Step = { id: string; item: Item | Walk; again?: boolean; reminder?: Learn };
+type Step = { id: string; item: Item | Walk; again?: boolean; reminder?: Learn; extra?: boolean };
 const isTask = (item: Item | Walk): item is Practice => item.t !== 'walk' && isPractice(item);
 
-/** Learn the idea, build something together, answer with a reminder, then work alone. */
+/** Learn the idea, build something together, answer with a reminder, work alone, practise more, then write code. */
 function lessonSteps(id: string): Step[] {
   const { items } = stops.find(s => s.lesson.id === id)!.lesson;
   const steps = items.map((item, i): Step => {
     const before = items[i - 1];
     return { id: `${id}/${i}`, item, reminder: before?.t === 'learn' ? before : undefined };
   });
-  return [steps[0], { id: `${id}/walk`, item: walks[id] }, ...steps.slice(1)];
+  const more = extra[id].map((item, i): Step => ({ id: `${id}/x${i}`, item, extra: true }));
+  return [steps[0], { id: `${id}/walk`, item: walks[id] }, ...steps.slice(1, -1), ...more, steps.at(-1)!];
 }
 
 /** Missed exercises first; with none, a mix from finished lessons. */
@@ -32,20 +34,27 @@ function reviewSteps(p: P.Progress): Step[] {
   let ids = p.missed.slice(0, 8);
   if (!ids.length) {
     ids = stops.filter(s => s.lesson.id in p.done)
-      .flatMap(s => s.lesson.items.flatMap((it, i) => (isPractice(it) && it.t !== 'code' ? [`${s.lesson.id}/${i}`] : [])))
+      .flatMap(s => practiceIds(s.lesson).filter(id => findPractice(id)!.t !== 'code'))
       .map(id => [Math.random(), id] as const).sort((a, b) => a[0] - b[0]).slice(0, 6).map(x => x[1]);
   }
-  return ids.map(id => ({ id, item: findPractice(id)! }));
+  return toSteps(ids);
 }
+const toSteps = (ids: string[]): Step[] => ids.map(id => ({ id, item: findPractice(id)! }));
 
-export function Session({ lesson }: { lesson: string | null }) {
+/** What is being played. `test` holds a unit id. */
+export type Play = { kind: 'lesson' | 'test'; id: string } | { kind: 'daily' | 'review' };
+
+export function Session({ play: mode }: { play: Play }) {
+  const lesson = mode.kind === 'lesson' ? mode.id : null;
+  const test = mode.kind === 'test' ? units.find(u => u.id === mode.id)! : null;
   const { p, set } = useStore();
   const help = useHelp();
-  const [steps, setSteps] = useState(() => (lesson ? lessonSteps(lesson) : reviewSteps(p)));
+  const [steps, setSteps] = useState(() => (lesson ? lessonSteps(lesson) : test ? toSteps(P.testIds(test.id)) : mode.kind === 'daily' ? toSteps(P.dailyIds(p)) : reviewSteps(p)));
   const [repeat] = useState(() => !!lesson && lesson in p.done);
   const [at, setAt] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
-  const [slips, setSlips] = useState(0);
+  const [wrong, setWrong] = useState<string[]>([]);
+  const [begun, setBegun] = useState(!test);
   const [asking, setAsking] = useState(false);
   const [end, setEnd] = useState<{ xp: number; share: number } | null>(null);
   const [out, setOut] = useState(() => !!lesson && !(lesson in p.done) && P.heartsNow(p) === 0);
@@ -53,6 +62,7 @@ export function Session({ lesson }: { lesson: string | null }) {
   const hearts = P.heartsNow(p);
   const usesHearts = !!lesson && !repeat;
   const step = steps[at];
+  const leave = `Leave this ${lesson ? 'lesson' : test ? 'test' : 'review'}?`;
 
   useEffect(() => { body.current?.scrollTo(0, 0); }, [at]);
 
@@ -64,11 +74,14 @@ export function Session({ lesson }: { lesson: string | null }) {
 
   const finish = () => {
     const total = steps.filter(s => !s.again && isTask(s.item)).length;
-    const right = total - slips;
-    const xp = lesson ? P.lessonXp(right, repeat) : 5 + right;
+    const right = total - wrong.length;
     const share = total ? right / total : 1;
+    const firstPass = !!test && share >= P.TEST_PASS && !P.passed(p, test.id);
+    const xp = lesson ? P.lessonXp(right, repeat) : (firstPass ? 25 : 5) + right;
     set(q => {
       const r = P.addXp(q, xp);
+      if (test) return { ...r, tests: { ...r.tests, [test.id]: Math.max(r.tests[test.id] ?? 0, share) } };
+      if (mode.kind === 'daily') return P.gainHeart({ ...r, daily: P.dayKey(new Date()) });
       return lesson ? { ...r, done: { ...r.done, [lesson]: Math.max(r.done[lesson] ?? 0, share) } } : P.gainHeart(r);
     });
     void play('done');
@@ -85,16 +98,18 @@ export function Session({ lesson }: { lesson: string | null }) {
   const done = (r: Result) => {
     void play(r.ok ? 'right' : 'wrong');
     setResult(r);
+    if (!step.again) set(q => P.remember(q, step.id, r.ok));
     if (r.ok) {
       if (!lesson || step.again) set(q => ({ ...q, missed: q.missed.filter(id => id !== step.id) }));
       return;
     }
-    if (!step.again) setSlips(n => n + 1);
-    setSteps(s => [...s, { ...step, again: true }]);
+    if (!step.again) setWrong(w => [...w, step.id]);
+    // A test asks each question once.
+    if (!test) setSteps(s => [...s, { ...step, again: true }]);
     set(q => {
       const r2 = q.missed.includes(step.id) ? q : { ...q, missed: [...q.missed, step.id] };
-      // Guided questions and writing code are for trying things out, so they never cost a heart.
-      return usesHearts && !step.reminder && step.item.t !== 'code' ? P.loseHeart(r2) : r2;
+      // Guided questions and writing code are for trying things out, so they never cost a heart. Nor does the extra practice.
+      return usesHearts && !step.reminder && !step.extra && step.item.t !== 'code' ? P.loseHeart(r2) : r2;
     });
   };
 
@@ -111,12 +126,24 @@ export function Session({ lesson }: { lesson: string | null }) {
   }, [asking]);
 
   if (out) return <OutOfHearts />;
-  if (end) return <Finished {...end} lesson={lesson} />;
+  if (end) return test ? <TestResult {...end} unit={test} steps={steps} wrong={wrong} /> : <Finished {...end} mode={mode} />;
   if (!step) {
     return (
       <main className="screen center">
-        <Goat size={130} /><h1>Nothing to review yet</h1><p>Finish a lesson and come back to practise it.</p>
+        <Goat size={130} /><h1>Nothing to review right now</h1><p>{Object.keys(p.done).length ? 'You are up to date. Questions come back when it is time to refresh them.' : 'Finish a lesson and come back to practise it.'}</p>
         <button className="btn go" onClick={goHome}>Back to the trail</button>
+      </main>
+    );
+  }
+
+  if (test && !begun) {
+    return (
+      <main className="screen center">
+        <Goat size={130} /><h1>Unit test: {test.title}</h1>
+        <p>{steps.length} questions from all {test.lessons.length} lessons of this unit. Get {Math.ceil(steps.length * P.TEST_PASS)} right to pass.</p>
+        <p>There are no hints, but Bit still explains errors in your code. You get three tries at the coding task, and no hearts are lost. You can take the test again whenever you like.</p>
+        <button className="btn go" id="next" autoFocus onClick={() => setBegun(true)}>Start the test</button>
+        <button className="link" onClick={goHome}>Not now</button>
       </main>
     );
   }
@@ -126,14 +153,15 @@ export function Session({ lesson }: { lesson: string | null }) {
       <header className="bar">
         <button className="icon" aria-label="Leave" onClick={() => (at === 0 ? goHome() : setAsking(true))}><Icon name="close" /></button>
         <div className="progress" role="progressbar" aria-label="Lesson progress" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={at}><i style={{ width: `${((at + (result?.ok ? 1 : 0)) / steps.length) * 100}%` }} /></div>
-        {step && isTask(step.item) && !result && <HelpButton ex={step.item} id={step.id} />}
+        {step && isTask(step.item) && !result && !test && <HelpButton ex={step.item} id={step.id} />}
         {usesHearts && <span className="stat heart" aria-label={`${hearts} hearts left`}><Icon name="heart" />{hearts}</span>}
       </header>
       <main className="work" ref={body}>
         <div className="col" key={at}>
+          {step.extra && !step.again && <p className="again extra">{usesHearts ? 'Extra practice. No hearts lost here' : 'Extra practice'}</p>}
           {step.again && <p className="again"><Icon name="repeat" size={18} />Try this one again</p>}
           {isTask(step.item)
-            ? <Exercise ex={step.item} id={step.id} result={result} done={done} aid={!result && <Aid step={step} />} />
+            ? <Exercise ex={step.item} id={step.id} result={result} done={done} exam={!!test} aid={!result && !test && <Aid step={step} />} />
             : step.item.t === 'walk' ? <Together walk={step.item} next={next} />
             : <>
                 <h1>{step.item.title}</h1>
@@ -163,8 +191,8 @@ export function Session({ lesson }: { lesson: string | null }) {
         </footer>
       )}
       {asking && (
-        <div className="veil"><div className="dialog" role="alertdialog" aria-label="Leave this lesson?">
-          <Goat mood="sad" size={90} /><h2>Leave this lesson?</h2><p>You will lose your progress in it.</p>
+        <div className="veil"><div className="dialog" role="alertdialog" aria-label={leave}>
+          <Goat mood="sad" size={90} /><h2>{leave}</h2><p>{lesson || test ? 'You will lose your progress in it.' : 'The questions you answered are saved.'}</p>
           <button className="btn go" autoFocus onClick={() => setAsking(false)}>Keep learning</button>
           <button className="link" onClick={goHome}>Leave</button>
         </div></div>
@@ -245,7 +273,36 @@ function OutOfHearts() {
   );
 }
 
-function Finished({ xp, share, lesson }: { xp: number; share: number; lesson: string | null }) {
+/** The score, and which lessons to go over again. */
+function TestResult({ xp, share, unit, steps, wrong }: { xp: number; share: number; unit: Unit; steps: Step[]; wrong: string[] }) {
+  const help = useHelp();
+  const pass = share >= P.TEST_PASS;
+  const rows = unit.lessons.map(l => {
+    const mine = steps.filter(s => s.id.split('/')[0] === l.id);
+    return { l, of: mine.length, right: mine.filter(s => !wrong.includes(s.id)).length };
+  });
+  const weak = rows.some(r => r.right < r.of);
+  return (
+    <main className="screen center done">
+      <Goat mood={pass ? 'cheer' : 'happy'} size={130} />
+      <h1>{pass ? 'Test passed' : 'Not passed yet'}</h1>
+      <p>{steps.length - wrong.length} of {steps.length} right in {unit.title}, and {xp} XP earned. {!pass && `You need ${Math.ceil(steps.length * P.TEST_PASS)} to pass.`}</p>
+      <ul className="score">
+        {rows.map(({ l, of, right }) => (
+          <li key={l.id}><div><b>{l.title}</b><span>{right} of {of} right</span></div>
+            {right < of ? <button className="link" onClick={() => help({ kind: 'topic', id: l.id })}>Read again</button> : <Icon name="check" />}</li>
+        ))}
+      </ul>
+      {weak && <p>The questions you missed come back in your daily review.</p>}
+      <button className="btn go" id="next" autoFocus onClick={goHome}>Continue</button>
+      {wrong.length > 0 && <button className="link" onClick={() => go('review')}>Review mistakes now</button>}
+    </main>
+  );
+}
+
+function Finished({ xp, share, mode }: { xp: number; share: number; mode: Play }) {
+  const lesson = mode.kind === 'lesson' ? mode.id : null;
+  const unit = lesson ? stops.find(s => s.lesson.id === lesson)!.unit : null;
   const { p } = useStore();
   const today = p.days[P.dayKey(new Date())] ?? 0;
   const days = P.streak(p);
@@ -253,7 +310,7 @@ function Finished({ xp, share, lesson }: { xp: number; share: number; lesson: st
   return (
     <main className="screen center done">
       <Goat mood="cheer" size={170} />
-      <h1>{!lesson ? 'Review finished' : last ? 'You reached the summit' : 'Lesson complete'}</h1>
+      <h1>{mode.kind === 'daily' ? 'Daily review done' : !lesson ? 'Review finished' : last ? 'You reached the summit' : 'Lesson complete'}</h1>
       <dl className="tally">
         <div><dt>XP earned</dt><dd>{xp}</dd></div>
         <div><dt>Right first time</dt><dd>{Math.round(share * 100)}%</dd></div>
@@ -261,6 +318,7 @@ function Finished({ xp, share, lesson }: { xp: number; share: number; lesson: st
       </dl>
       <p>{today >= p.goal ? `Daily goal reached: ${today} of ${p.goal} XP.` : `${p.goal - today} XP to go for today's goal.`}{!lesson && ' You earned a heart.'}</p>
       <button className="btn go" id="next" autoFocus onClick={goHome}>Continue</button>
+      {unit && P.testOpen(p, unit.id) && !P.passed(p, unit.id) && <button className="btn" onClick={() => go(`test-${unit.id}`)}><Icon name="medal" />Take the unit test</button>}
       {lesson && p.missed.length > 0 && <button className="link" onClick={() => go('review')}>Review {p.missed.length} {p.missed.length === 1 ? 'mistake' : 'mistakes'}</button>}
     </main>
   );

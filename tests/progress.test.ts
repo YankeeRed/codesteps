@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import * as P from '../src/lib/progress';
-import { stops } from '../src/content';
+import { findPractice, practiceIds, stops, units } from '../src/content';
 import { newer } from '../src/lib/update';
 
 const now = new Date(2026, 2, 1, 9);
@@ -59,4 +59,49 @@ it('only offers a newer release that has a verifiable apk', () => {
   expect(newer(rel('nightly'), 9)).toBeNull();
   expect(newer(rel('v0.1.12', { digest: null }), 9)).toBeNull();
   expect(newer({ message: 'Not Found' }, 9)).toBeNull();
+});
+
+it('brings a question back later each time it is right, and soon after a mistake', () => {
+  const id = 'print/x0', day = (n: number) => new Date(2026, 2, 1 + n);
+  let p = P.remember(P.fresh(), id, true, day(0));
+  expect(p.cards[id]).toEqual({ box: 1, due: '2026-03-02' });
+  expect(P.remember(p, id, true, day(0))).toBe(p);
+  p = P.remember(p, id, true, day(1));
+  expect(p.cards[id].due).toBe('2026-03-05');
+  p = P.remember(p, id, true, day(4));
+  expect(p.cards[id].due).toBe('2026-03-12');
+  expect(P.remember(p, id, false, day(5)).cards[id]).toEqual({ box: 0, due: '2026-03-07' });
+});
+
+it('builds a daily review from finished lessons, mistakes first', () => {
+  expect(P.dailyIds(P.fresh(), now)).toEqual([]);
+  const p = { ...P.fresh(), done: { print: 1, variables: 1, numbers: 1, if: 1 }, missed: ['numbers/x1', 'if/x0'] };
+  for (let i = 0; i < 50; i++) {
+    const ids = P.dailyIds(p, now);
+    expect(new Set(ids).size).toBe(P.DAILY_SIZE);
+    expect(ids).toEqual(expect.arrayContaining(p.missed));
+    expect(ids.filter(id => findPractice(id)!.t === 'code').length).toBeLessThanOrEqual(1);
+    expect(new Set(ids.map(id => id.split('/')[0])).size).toBe(4);
+  }
+  let q: P.Progress = { ...P.fresh(), done: { print: 1 } };
+  for (const id of practiceIds(stops[0].lesson)) q = P.remember(q, id, true, now);
+  expect(P.dailyReady(q, now)).toBe(false);
+  expect(P.dailyReady(q, new Date(2026, 2, 2))).toBe(true);
+  expect(P.dailyReady({ ...q, daily: '2026-03-02' }, new Date(2026, 2, 2))).toBe(false);
+});
+
+it('makes a mixed test for every unit, open once its lessons are done', () => {
+  for (const u of units) for (let i = 0; i < 20; i++) {
+    const ids = P.testIds(u.id);
+    expect(new Set(ids).size).toBe(u.lessons.length * 3 + 1);
+    expect(findPractice(ids.at(-1)!)!.t).toBe('code');
+    for (const l of u.lessons) expect(ids.filter(id => id.startsWith(l.id + '/')).length).toBeGreaterThanOrEqual(3);
+  }
+  const done = Object.fromEntries(units[0].lessons.map(l => [l.id, 1]));
+  expect(P.testOpen({ ...P.fresh(), done }, units[0].id)).toBe(true);
+  expect(P.testOpen({ ...P.fresh(), done: { print: 1 } }, units[0].id)).toBe(false);
+});
+
+it('keeps progress saved by an older version', () => {
+  expect(P.parse('{"v":1,"xp":50,"done":{"print":1}}')).toMatchObject({ xp: 50, done: { print: 1 }, tests: {}, cards: {}, daily: '' });
 });

@@ -1,0 +1,167 @@
+import type { Practice } from './types';
+
+/** More practice for each lesson, asked before its final coding task. Saved ids use positions, so only add at the end of a list. */
+export const extra: Record<string, Practice[]> = {
+  print: [
+    { t: 'output', code: 'print("A")\nprint()\nprint("B")', answer: 'A\n\nB', why: 'An empty `print()` makes a blank line.' },
+    { t: 'choice', ask: 'Which line prints the word Goat?', options: ['`print("Goat")`', '`print(Goat)`', '`"print(Goat)"`'], why: 'The function goes outside the quotes and the text inside them.' },
+    { t: 'output', code: '# print("Hidden")\nprint("Shown")', answer: 'Shown', why: 'A line that starts with `#` is a comment, so Python skips it.' },
+    { t: 'bug', ask: 'Which line causes the error?', code: 'print("Left")\nPrint("Right")\nprint("End")', line: 1, fix: 'print("Right")', out: 'Left\nRight\nEnd', why: 'The function is called `print`, with a small p.' },
+  ],
+  variables: [
+    { t: 'output', code: 'a = 3\nb = a\na = 8\nprint(b)', answer: '3', why: '`b` got the value `a` had at that moment. Changing `a` later does not touch it.' },
+    { t: 'fill', ask: 'Add 2 to lives and show it', code: 'lives = 3\nlives = ___ + 2\nprint(___)', blanks: ['lives', 'lives'], extra: ['3 -', '"lives"'], out: '5', why: 'Use the old value on the right, and print the variable without quotes.' },
+    { t: 'order', ask: 'Swap two values using a third name', lines: ['a = "x"; b = "y"', 'keep = a', 'a = b', 'b = keep', 'print(a, b)'], out: 'y x', why: 'Without `keep`, the first value would be lost as soon as `a` changes.' },
+    { t: 'choice', ask: 'What does `x = 7` do?', options: ['Stores 7 under the name x', 'Checks whether x is 7', 'Prints 7'], why: 'One equals sign stores. It checks nothing and shows nothing.' },
+  ],
+  numbers: [
+    { t: 'output', code: 'print(20 - 3 * 5)', answer: '5', why: '3 * 5 is 15, and 20 - 15 is 5.' },
+    { t: 'output', code: 'print(2 ** 4)', answer: '16', why: '`**` means to the power of: 2 * 2 * 2 * 2.' },
+    { t: 'fill', ask: 'How many full boxes of 6 can you fill with 45 eggs?', code: 'print(45 ___ 6)', blanks: ['//'], extra: ['/', '%', '*'], out: '7', why: '`//` counts how many times 6 fits, and drops the rest.' },
+    { t: 'choice', ask: 'Which one gives the last digit of 738?', options: ['`738 % 10`', '`738 // 10`', '`738 / 10`'], why: 'Dividing by 10 leaves the last digit over, which is 8.' },
+  ],
+  fstrings: [
+    { t: 'output', code: 'x = 4\nprint(f"{x} + 1 is {x + 1}")', answer: '4 + 1 is 5', why: 'Only the parts in braces are worked out. The `+ 1` outside them is plain text.' },
+    { t: 'bug', ask: 'This should print Hi Bo. Which line is wrong?', code: 'name = "Bo"\ntext = "Hi {name}"\nprint(text)', line: 1, fix: 'text = f"Hi {name}"', out: 'Hi Bo', why: 'Without the `f`, the braces are printed as they are.' },
+    { t: 'fill', ask: 'Print 3 cats', code: 'n = 3\nprint(f"___ cats")', blanks: ['{n}'], extra: ['n', '(n)', '"n"'], out: '3 cats', why: 'Inside an f-string, braces mark what should be replaced.' },
+    { t: 'choice', ask: 'What does `f"{2 * 3}"` give?', options: ['The text 6', 'The text 2 * 3', 'The text {2 * 3}'], why: 'The calculation is done first, then its result goes into the text.' },
+  ],
+  types: [
+    { t: 'output', code: 'print("3" * 2)', answer: '33', why: 'Multiplying text repeats it.' },
+    { t: 'output', code: 'print(int(7.9))', answer: '7', why: '`int()` cuts off the decimals. It does not round.' },
+    { t: 'choice', ask: 'What type is `3.0`?', options: ['float', 'int', 'str'], why: 'The decimal point makes it a float, even though nothing comes after it.' },
+    { t: 'fill', ask: 'Join the number to the text', code: 'n = 5\nprint("Room " + ___(n))', blanks: ['str'], extra: ['int', 'float', 'len'], out: 'Room 5', why: '`+` only joins text with text, so the number is turned into text first.' },
+  ],
+  strings: [
+    { t: 'output', code: 'w = "summit"\nprint(w[-2])', answer: 'i', why: '`-1` is the last letter, t, so `-2` is the one before it.' },
+    { t: 'output', code: 'w = "python"\nprint(w[2:4])', answer: 'th', why: 'Positions 2 and 3. The slice stops before 4.' },
+    { t: 'fill', ask: 'Print the first three letters', code: 'w = "glacier"\nprint(w[___])', blanks: [':3'], extra: ['3:', '3', '1:3'], out: 'gla', why: 'Leaving out the start means from the beginning.' },
+    { t: 'bug', ask: 'This should print GOAT. Which line is wrong?', code: 'w = "goat"\nw.upper()\nprint(w)', line: 1, fix: 'w = w.upper()', out: 'GOAT', why: '`.upper()` makes a new string. Store it, or it is lost.' },
+  ],
+  compare: [
+    { t: 'output', code: 'print(5 != 5)', answer: 'False', why: 'It asks whether they are different, and they are not.' },
+    { t: 'output', code: 'x = 7\nprint(0 < x < 5)', answer: 'False', why: '7 is above 0, but it is not below 5. Both have to be true.' },
+    { t: 'choice', ask: 'What is `10 > 9` in Python?', options: ['`True`', '`"True"`', '`yes`'], why: 'It is the value `True`, with a capital T and without quotes.' },
+    { t: 'fill', ask: 'Check whether the number is odd', code: 'n = 9\nprint(n % 2 ___ 1)', blanks: ['=='], extra: ['=', '!=', '>'], out: 'True', why: 'An odd number leaves 1 over when divided by 2.' },
+  ],
+  if: [
+    { t: 'output', code: 'n = 10\nif n > 10:\n    print("over")\nelse:\n    print("not over")', answer: 'not over', why: '10 is not greater than 10, so the `else` block runs.' },
+    { t: 'fill', ask: 'Complete the decision', code: 'dark = True\n___ dark___\n    print("Lamp on")', blanks: ['if', ':'], extra: ['else', ';'], out: 'Lamp on', why: 'It starts with `if` and ends with a colon.' },
+    { t: 'choice', ask: 'How does Python know which lines belong to an `if`?', options: ['By their indentation', 'By a closing word such as end', 'By blank lines'], why: 'Every line pushed in below the `if` belongs to it.' },
+    { t: 'output', code: 'n = 3\nif n == 3:\n    n = 5\nif n == 5:\n    print("five")', answer: 'five', why: 'The first `if` changes `n`, and the second one then sees the new value.' },
+  ],
+  elif: [
+    { t: 'output', code: 'x = 50\nif x > 90:\n    print("high")\nelif x > 40:\n    print("middle")\nelif x > 10:\n    print("low")', answer: 'middle', why: 'Python stops at the first true condition and skips the rest.' },
+    { t: 'output', code: 'print(not (3 > 1))', answer: 'False', why: '3 > 1 is True, and `not` turns it around.' },
+    { t: 'bug', ask: 'This should print A. Which line is wrong?', code: 's = 95\nif s > 50:\n    print("C")\nelif s > 90:\n    print("A")', line: 1, fix: 'if 50 < s <= 90:', out: 'A', why: 'The first test is too wide and catches 95 before the second gets a chance.' },
+    { t: 'choice', ask: 'When is `a and b` true?', options: ['Only when both are true', 'When at least one is true', 'When they are equal'], why: '`and` is strict. For "at least one", use `or`.' },
+  ],
+  for: [
+    { t: 'output', code: 'for n in range(3, 0, -1):\n    print(n)', answer: '3\n2\n1', why: 'A step of -1 counts down, and it stops before 0.' },
+    { t: 'choice', ask: 'How many times does the loop run for `range(2, 6)`?', options: ['4', '5', '6'], why: 'The numbers are 2, 3, 4 and 5.' },
+    { t: 'fill', ask: 'Print each letter on its own line', code: '___ c ___ "abc":\n    print(c)', blanks: ['for', 'in'], extra: ['if', 'of'], out: 'a\nb\nc', why: 'A string can be looped over, one letter at a time.' },
+    { t: 'order', ask: 'Print the squares of 1 and 2, then End', lines: ['for n in range(1, 3):', '    square = n * n', '    print(square)', 'print("End")'], out: '1\n4\nEnd', why: 'The two indented lines repeat. The last line runs once, after the loop.' },
+  ],
+  while: [
+    { t: 'output', code: 'n = 10\nwhile n > 3:\n    n -= 4\nprint(n)', answer: '2', why: 'n goes 10, 6, 2. At 2 the condition is false.' },
+    { t: 'bug', ask: 'This should print 2, 1. Which line is wrong?', code: 'n = 2\nwhile n < 0:\n    print(n)\n    n -= 1', line: 1, fix: 'while n > 0:', out: '2\n1', why: '2 is not below 0, so the loop never starts.' },
+    { t: 'choice', ask: 'What makes a `while` loop run forever?', options: ['Nothing inside changes the condition', 'The block is too long', 'It has no `else`'], why: 'If the condition can never become false, the loop never ends.' },
+    { t: 'output', code: 'for n in range(4):\n    if n == 1:\n        continue\n    print(n)', answer: '0\n2\n3', why: '`continue` skips the rest of that one round, so only 1 is missing.' },
+  ],
+  patterns: [
+    { t: 'output', code: 'out = ""\nfor c in "abc":\n    out = c + out\nprint(out)', answer: 'cba', why: 'Each letter goes in front of what is already there, so the text is reversed.' },
+    { t: 'fill', ask: 'Multiply the numbers 1 to 4', code: 'result = ___\nfor n in range(1, 5):\n    result ___ n\nprint(result)', blanks: ['1', '*='], extra: ['0', '+='], out: '24', why: 'For a product you start at 1. Starting at 0 would always give 0.' },
+    { t: 'output', code: 'best = 0\nfor n in [4, 9, 2]:\n    if n > best:\n        best = n\nprint(best)', answer: '9', why: '`best` is only replaced when a bigger number turns up.' },
+    { t: 'choice', ask: 'Where does the starting value `total = 0` belong?', options: ['Before the loop', 'Inside the loop', 'After the loop'], why: 'Inside the loop it would be reset to 0 on every round.' },
+  ],
+  lists: [
+    { t: 'output', code: 'a = [1, 2, 3]\na[0] = 9\nprint(a)', answer: '[9, 2, 3]', why: 'Lists can be changed, one position at a time.' },
+    { t: 'output', code: 'nums = [5, 6, 7, 8]\nprint(nums[1:3])', answer: '[6, 7]', why: 'Positions 1 and 2. The slice stops before 3.' },
+    { t: 'bug', ask: 'This should print [1, 2, 3]. Which line is wrong?', code: 'nums = [3, 1, 2]\nnums = nums.sort()\nprint(nums)', line: 1, fix: 'nums.sort()', out: '[1, 2, 3]', why: '`.sort()` changes the list itself and returns `None`.' },
+    { t: 'fill', ask: 'Print True if 4 is in the list', code: 'nums = [2, 4, 6]\nprint(4 ___ nums)', blanks: ['in'], extra: ['==', 'is', 'of'], out: 'True', why: '`in` checks whether a list contains something.' },
+  ],
+  dicts: [
+    { t: 'output', code: 'd = {"a": 1, "b": 2}\nprint(len(d))', answer: '2', why: '`len()` counts the pairs, not the keys and values separately.' },
+    { t: 'bug', ask: 'Which line causes the error?', code: 'ages = {"Bo": 9}\nages["Cy"] = 7\nprint(ages["Di"])', line: 2, fix: 'print(ages["Cy"])', out: '7', why: 'There is no key `Di`, so Python raises a `KeyError`.' },
+    { t: 'fill', ask: 'Add 1 to the count for red', code: 'c = {"red": 2}\nc[___] ___ 1\nprint(c["red"])', blanks: ['"red"', '+='], extra: ['0', '='], out: '3', why: 'Look the value up by its key, then change it like any variable.' },
+    { t: 'output', code: 'd = {"x": 3, "y": 4}\nfor k in d:\n    print(k)', answer: 'x\ny', why: 'Looping over a dictionary gives you its keys.' },
+  ],
+  sets: [
+    { t: 'output', code: 'a, b, c = "xyz"\nprint(b)', answer: 'y', why: 'Unpacking works with any collection that has the right number of items.' },
+    { t: 'output', code: 's = {1, 2}\ns.add(2)\ns.add(3)\nprint(len(s))', answer: '3', why: 'Adding 2 again changes nothing. Only 3 is new.' },
+    { t: 'choice', ask: 'Which one cannot be changed after it is made?', options: ['A tuple', 'A list', 'A set'], why: 'Tuples are fixed. Lists and sets can grow and shrink.' },
+    { t: 'fill', ask: 'Which items are only in a?', code: 'a = {1, 2, 3}\nb = {2, 3}\nprint(a ___ b)', blanks: ['-'], extra: ['&', '|', '=='], out: '{1}', why: '`-` takes away everything that is also in b.' },
+  ],
+  def: [
+    { t: 'output', code: 'def f(n):\n    return n + 1\n    print("hi")\n\nprint(f(1))', answer: '2', why: '`return` ends the function, so the line after it never runs.' },
+    { t: 'bug', ask: 'This should print only 8. Which line is wrong?', code: 'def double(n):\n    print(n * 2)\nprint(double(4))', line: 1, fix: '    return n * 2', out: '8', why: 'Printing shows the value but does not hand it back, so the last line also prints `None`.' },
+    { t: 'fill', ask: 'Define and use the function', code: '___ half(n):\n    ___ n / 2\nprint(half(9))', blanks: ['def', 'return'], extra: ['function', 'print'], out: '4.5', why: '`def` starts it and `return` gives the result back.' },
+    { t: 'output', code: 'def f(a, b):\n    return a - b\n\nprint(f(3, 10))', answer: '-7', why: 'Values are matched in order: `a` is 3 and `b` is 10.' },
+  ],
+  params: [
+    { t: 'output', code: 'def f(a, b=5):\n    return a + b\n\nprint(f(1))\nprint(f(1, 1))', answer: '6\n2', why: 'The default is used only when you do not give a value.' },
+    { t: 'output', code: 'def show(a, b):\n    return f"{a}-{b}"\n\nprint(show(b=1, a=2))', answer: '2-1', why: 'With names, the order of the arguments does not matter.' },
+    { t: 'choice', ask: 'What does this print?', code: 'x = 5\ndef f():\n    x = 1\nf()\nprint(x)', options: ['5', '1', 'An error'], why: 'The `x` inside the function is a separate variable.' },
+    { t: 'bug', ask: 'Which line causes the error?', code: 'def area(w, h=2):\n    return w * h\nprint(area(4))\nprint(area())', line: 3, fix: 'print(area(1))', out: '8\n2', why: '`w` has no default, so a value is always needed.' },
+  ],
+  errors: [
+    { t: 'output', code: 'try:\n    x = int("5")\n    print(x + 1)\nexcept ValueError:\n    print("bad")', answer: '6', why: 'Nothing goes wrong, so the `except` part is skipped.' },
+    { t: 'choice', ask: 'Which error does `[1, 2][5]` raise?', options: ['IndexError', 'KeyError', 'ValueError'], why: 'The list has no position 5.' },
+    { t: 'fill', ask: 'Catch the missing key', code: 'd = {}\n___:\n    print(d["a"])\nexcept ___:\n    print("none")', blanks: ['try', 'KeyError'], extra: ['if', 'IndexError'], out: 'none', why: 'A missing dictionary key raises a `KeyError`.' },
+    { t: 'output', code: 'def f():\n    try:\n        return "a"\n    finally:\n        print("b")\n\nprint(f())', answer: 'b\na', why: '`finally` runs before the function really leaves, so b is printed first.' },
+  ],
+  comprehensions: [
+    { t: 'output', code: 'print([c.upper() for c in "hi"])', answer: "['H', 'I']", why: 'You can loop over text too, one letter at a time.' },
+    { t: 'choice', ask: 'What does `[n for n in range(10) if n % 5 == 0]` give?', options: ['[0, 5]', '[5]', '[0, 5, 10]'], why: 'It keeps the numbers from 0 to 9 that divide by 5, and 0 is one of them.' },
+    { t: 'bug', ask: 'Which line causes the error?', code: 'nums = [1, 2, 3]\nodd = [n if n % 2 for n in nums]\nprint(odd)', line: 1, fix: 'odd = [n for n in nums if n % 2]', out: '[1, 3]', why: 'A filter goes at the end, after the `for` part.' },
+    { t: 'output', code: 'print(sum(n for n in [1, 2, 3, 4] if n > 2))', answer: '7', why: 'Only 3 and 4 pass the test, and `sum` adds them.' },
+  ],
+  lambda: [
+    { t: 'output', code: 'add = lambda a, b: a + b\nprint(add(2, 3))', answer: '5', why: 'A lambda returns its expression without the word `return`.' },
+    { t: 'output', code: 'print(sorted(["ccc", "a", "bb"], key=len))', answer: "['a', 'bb', 'ccc']", why: '`len` is called on each word, and the results decide the order.' },
+    { t: 'output', code: 'print(list(map(lambda n: n * 2, [1, 2])))', answer: '[2, 4]', why: '`map` calls the function on every item.' },
+    { t: 'fill', ask: 'Sort from biggest to smallest', code: 'print(sorted([2, 9, 4], ___=___))', blanks: ['reverse', 'True'], extra: ['key', 'False'], out: '[9, 4, 2]', why: '`reverse=True` turns the order around.' },
+  ],
+  generators: [
+    { t: 'output', code: 'def g():\n    yield 1\n    yield 2\n    yield 3\n\nprint(sum(g()))', answer: '6', why: '`sum` asks for values until there are none left.' },
+    { t: 'choice', ask: 'What happens when you call a generator function?', options: ['You get a generator, and nothing has run yet', 'It runs up to the first `yield`', 'It runs to the end'], why: 'The code inside only starts when the first value is asked for.' },
+    { t: 'bug', ask: 'This should print [0, 1, 2]. Which line is wrong?', code: 'def g():\n    for n in range(3):\n        return [n]\nprint(list(g()))', line: 2, fix: '        yield n', out: '[0, 1, 2]', why: '`return` ends the function on the first round. `yield` carries on.' },
+    { t: 'output', code: 'def g():\n    print("start")\n    yield 1\n\nx = g()\nprint("ready")\nprint(next(x))', answer: 'ready\nstart\n1', why: 'The function only starts running at the first `next()`.' },
+  ],
+  classes: [
+    { t: 'output', code: 'class Box:\n    def __init__(self, n):\n        self.n = n\n\na = Box(1)\nb = a\nb.n = 5\nprint(a.n)', answer: '5', why: '`b = a` does not make a new box. Both names refer to the same object.' },
+    { t: 'choice', ask: 'When does `__init__` run?', options: ['Each time an object is made', 'Once, when the class is defined', 'When you print the object'], why: 'It sets up every new object.' },
+    { t: 'bug', ask: 'Which line causes the error?', code: 'class Pet:\n    def __init__(self, name):\n        self.name = name\np = Pet()\nprint("made")', line: 3, fix: 'p = Pet("Bit")', out: 'made', why: '`__init__` needs a name, and none was given.' },
+    { t: 'order', ask: 'Make a class, then use it', lines: ['class Car:', '    def __init__(self):', '        self.speed = 0', 'c = Car()', 'print(c.speed)'], out: '0', why: 'The class comes first, then an object, then its data.' },
+  ],
+  methods: [
+    { t: 'output', code: 'class Bag:\n    def __init__(self):\n        self.items = []\n    def add(self, x):\n        self.items.append(x)\n        return self\n\nprint(len(Bag().add("a").add("b").items))', answer: '2', why: 'Each `add` returns the bag itself, so the calls can be chained.' },
+    { t: 'fill', ask: 'Let the method use the object', code: 'class T:\n    def __init__(self):\n        self.n = 1\n    def up(___):\n        ___.n += 1\nt = T()\nt.up()\nprint(t.n)', blanks: ['self', 'self'], extra: ['t2', 'n'], out: '2', why: 'Every method gets the object as `self` and reaches its data through it.' },
+    { t: 'output', code: 'class P:\n    def __str__(self):\n        return "a point"\n\nprint(f"This is {P()}")', answer: 'This is a point', why: 'f-strings also use `__str__` to turn an object into text.' },
+    { t: 'choice', ask: 'What is `dog.bark()` short for?', options: ['`Dog.bark(dog)`', '`bark(Dog)`', '`dog = bark()`'], why: 'Python passes the object in as the first argument, `self`.' },
+  ],
+  inheritance: [
+    { t: 'output', code: 'class A:\n    def name(self):\n        return "A"\n    def hello(self):\n        return "I am " + self.name()\n\nclass B(A):\n    def name(self):\n        return "B"\n\nprint(B().hello())', answer: 'I am B', why: '`self` is a `B` object, so its own `name` is found first.' },
+    { t: 'bug', ask: 'Which line contains the mistake?', code: 'class A:\n    def __init__(self):\n        self.x = 1\nclass B(A):\n    def __init__(self):\n        self.y = 2\nprint(B().x)', line: 5, fix: '        super().__init__()', out: '1', why: 'Without calling `super().__init__()`, the parent never sets `x`.' },
+    { t: 'choice', ask: 'Which of these is a good use of inheritance?', options: ['A Dog is an Animal', 'A House has a Door', 'A Student has a Name'], why: 'Inheritance fits "is a". For "has a", store the thing as an attribute.' },
+    { t: 'output', code: 'class A:\n    pass\n\nclass B(A):\n    pass\n\nprint(isinstance(B(), A), isinstance(A(), B))', answer: 'True False', why: 'Every B is also an A, but not the other way round.' },
+  ],
+  recursion: [
+    { t: 'output', code: 'def p(n):\n    if n == 0:\n        return 1\n    return 2 * p(n - 1)\n\nprint(p(5))', answer: '32', why: 'It multiplies 2 by itself five times.' },
+    { t: 'bug', ask: 'This should print 6. Which line is wrong?', code: 'def f(n):\n    if n == 0:\n        return 0\n    n + f(n - 1)\nprint(f(3))', line: 3, fix: '    return n + f(n - 1)', out: '6', why: 'The result has to be returned, or it is lost on the way back.' },
+    { t: 'choice', ask: 'What must every recursive call do?', options: ['Get closer to the base case', 'Use a loop', 'Print something'], why: 'Otherwise it never reaches the point where it stops.' },
+    { t: 'output', code: 'def g(s):\n    if len(s) < 2:\n        return True\n    return s[0] == s[-1] and g(s[1:-1])\n\nprint(g("level"), g("goat"))', answer: 'True False', why: 'It compares the outer letters, then checks what is between them.' },
+  ],
+  search: [
+    { t: 'choice', ask: 'A sorted list has 1000 items. About how many looks does binary search need at most?', options: ['10', '100', '500'], why: 'Halving 1000 about ten times leaves a single item.' },
+    { t: 'choice', ask: 'The input doubles. What happens to the work of an O(n²) method?', options: ['It becomes 4 times as much', 'It doubles', 'It stays the same'], why: 'Twice the input, squared, is 4 times the work.' },
+    { t: 'output', code: 'low, high = 0, 8\nmid = (low + high) // 2\nlow = mid + 1\nprint(mid, (low + high) // 2)', answer: '4 6', why: 'After ruling out 0 to 4, the middle of 5 and 8 is 6.' },
+    { t: 'choice', ask: 'How does the work of this code grow with `n`?', code: 'for i in range(n):\n    print(i)\nfor j in range(n):\n    print(j)', options: ['O(n)', 'O(n²)', 'O(1)'], why: 'Two loops one after the other do 2n steps, which still grows in step with n.' },
+  ],
+  memo: [
+    { t: 'output', code: 'memo = {}\ndef f(n):\n    if n in memo:\n        return "saved"\n    memo[n] = n\n    return "new"\n\nprint(f(1), f(2), f(1))', answer: 'new new saved', why: 'Only the third call asks something that was asked before.' },
+    { t: 'choice', ask: 'When does memoization help?', options: ['When the same question comes up many times', 'When every question is different', 'When the program prints a lot'], why: 'Saved answers are only useful if they are needed again.' },
+    { t: 'bug', ask: 'Which line contains the mistake?', code: 'def twice(f):\n    def wrapper(x):\n        return f(f(x))\n    return wrapper()\n@twice\ndef add(n):\n    return n + 1\nprint(add(1))', line: 3, fix: '    return wrapper', out: '3', why: 'The decorator returns the wrapper itself. The brackets would call it.' },
+    { t: 'output', code: 'a, b = 0, 1\nfor _ in range(5):\n    a, b = b, a + b\nprint(a)', answer: '5', why: 'The Fibonacci numbers are 0, 1, 1, 2, 3, 5. Two variables are enough to build them.' },
+  ],
+};

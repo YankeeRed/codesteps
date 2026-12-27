@@ -5,22 +5,23 @@ import { Goat } from './Goat';
 import { Icon } from './icons';
 import { go, useStore } from './store';
 
-const SIGN = 150, STEP = 112, SUMMIT = 330, BASE = 40;
+const SIGN = 150, STEP = 112, SUMMIT = 330, BASE = 145;
+
+type Point = { x: number; y: number };
 
 /** Everything is measured upward from the bottom: the learner climbs. */
 const layout = (() => {
   let y = BASE;
-  const signs: number[] = [], nodes: { x: number; y: number }[] = [], tierTop: number[] = [];
+  const signs: number[] = [], nodes: Point[] = [], tierTop: number[] = [], tests: Point[] = [], path: Point[] = [];
+  const add = () => { const n = { x: 180 + 92 * Math.sin(path.length * 1.25 + 0.6), y: y + STEP / 2 }; path.push(n); y += STEP; return n; };
   units.forEach((u, ui) => {
     signs.push(y);
     y += SIGN;
-    for (const _ of u.lessons) {
-      nodes.push({ x: 180 + 92 * Math.sin(nodes.length * 1.25 + 0.6), y: y + STEP / 2 });
-      y += STEP;
-    }
+    for (const _ of u.lessons) nodes.push(add());
+    tests.push(add());
     if (units[ui + 1]?.tier !== u.tier) { y += 60; tierTop.push(y); }
   });
-  return { signs, nodes, tierTop, height: y + SUMMIT };
+  return { signs, nodes, tests, path, tierTop, height: y + SUMMIT };
 })();
 
 const Ridge = ({ d, fill, at, h }: { d: string; fill: string; at: number; h: number }) => (
@@ -44,12 +45,12 @@ export function Trail() {
   const { p, set } = useStore();
   const here = P.currentIndex(p);
   const spot = useRef<HTMLButtonElement>(null);
-  const { signs, nodes, tierTop, height } = layout;
+  const { signs, nodes, tests, path: way, tierTop, height } = layout;
 
   useLayoutEffect(() => { spot.current?.scrollIntoView({ block: 'center' }); }, []);
 
   const path = useMemo(() => {
-    const pts = nodes.map(n => ({ x: n.x, y: height - n.y }));
+    const pts = way.map(n => ({ x: n.x, y: height - n.y }));
     pts.unshift({ x: 180, y: height });
     pts.push({ x: 180, y: height - tierTop[2] - 120 });
     return pts.reduce((d, q, i) => {
@@ -57,7 +58,7 @@ export function Trail() {
       const o = pts[i - 1], m = (o.y + q.y) / 2;
       return `${d}C${o.x} ${m} ${q.x} ${m} ${q.x} ${q.y}`;
     }, '');
-  }, [nodes, height, tierTop]);
+  }, [way, height, tierTop]);
 
   return (
     <main className="trail" style={{ height }}>
@@ -72,8 +73,8 @@ export function Trail() {
       <div className="band forest" style={{ bottom: tierTop[0], height: tierTop[1] - tierTop[0] }} />
       <Ridge at={tierTop[0] - 2} h={110} fill="#5a9a4c" d="M0 100V40q90-50 190 0t210-10v70z" />
       <div className="band meadow" style={{ bottom: 0, height: tierTop[0] }} />
-      {Array.from({ length: 18 }, (_, i) => <Pine key={i} left={i % 2 ? `${84 + (i * 5) % 14}%` : `${(i * 3) % 12 - 3}%`} y={tierTop[0] + 90 + i * 72} s={0.8 + (i % 4) * 0.25} />)}
-      {Array.from({ length: 20 }, (_, i) => <Flower key={i} left={i % 2 ? `${86 + (i * 7) % 11}%` : `${2 + (i * 5) % 12}%`} y={20 + i * 66} c={['#fff', '#ff9d6b', '#ffe08a'][i % 3]} />)}
+      {Array.from({ length: 22 }, (_, i) => <Pine key={i} left={i % 2 ? `${84 + (i * 5) % 14}%` : `${(i * 3) % 12 - 3}%`} y={tierTop[0] + 90 + i * 72} s={0.8 + (i % 4) * 0.25} />)}
+      {Array.from({ length: 25 }, (_, i) => <Flower key={i} left={i % 2 ? `${86 + (i * 7) % 11}%` : `${2 + (i * 5) % 12}%`} y={20 + i * 66} c={['#fff', '#ff9d6b', '#ffe08a'][i % 3]} />)}
 
       <div className="world" style={{ height }}>
         <svg className="path" width="360" height={height} aria-hidden="true">
@@ -105,6 +106,16 @@ export function Trail() {
                   </div>
                 );
               })}
+              {(() => {
+                const n = tests[ui], ok = P.testOpen(p, u.id), did = P.passed(p, u.id);
+                return (
+                  <>
+                    <button className={`node test ${did ? 'did' : ok ? 'open' : 'shut'}`} style={{ left: n.x, bottom: n.y }} disabled={!ok}
+                      aria-label={`Unit test: ${u.title}${did ? ', passed' : ok ? '' : ', locked'}`} onClick={() => go(`test-${u.id}`)}><Icon name={ok ? 'medal' : 'lock'} size={32} /></button>
+                    <span className={`tag ${ok ? '' : 'shut'}`} aria-hidden="true" style={{ bottom: n.y, ...(n.x < 180 ? { left: n.x + 46 } : { right: 360 - n.x + 46 }) }}>Unit test{u.id in p.tests && `: ${Math.round(p.tests[u.id] * 100)}%`}</span>
+                  </>
+                );
+              })()}
             </section>
           );
         })}

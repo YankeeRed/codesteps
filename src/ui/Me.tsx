@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { stops, tiers } from '../content';
+import { stops, tiers, units } from '../content';
 import * as P from '../lib/progress';
 import { play, setSound } from '../lib/sound';
 import { appVersion, isAndroid } from '../lib/update';
@@ -15,6 +15,7 @@ export function Me() {
   const week = Array.from({ length: 7 }, (_, i) => P.daysAgo(now, 6 - i));
   const top = Math.max(p.goal, ...week.map(d => p.days[P.dayKey(d)] ?? 0));
   const finished = stops.filter(s => s.lesson.id in p.done).length;
+  const tests = units.filter(u => P.passed(p, u.id)).length;
   const [sure, setSure] = useState(false);
   const [version, setVersion] = useState('');
   const up = useUpdate();
@@ -48,6 +49,14 @@ export function Me() {
           const all = stops.filter(s => s.unit.tier === ti), n = all.filter(s => s.lesson.id in p.done).length;
           return <div className="tier" key={t}><span>{t}</span><div className="progress"><i style={{ width: `${(n / all.length) * 100}%` }} /></div><span>{n} of {all.length}</span></div>;
         })}
+        <div className="tier"><span>Unit tests</span><div className="progress"><i style={{ width: `${(tests / units.length) * 100}%` }} /></div><span>{tests} of {units.length}</span></div>
+      </section>
+
+      <section>
+        <h2>Practice</h2>
+        <p>{P.dailyReady(p, now) ? 'Your daily review is ready. It brings back older questions, starting with the ones you got wrong.'
+          : p.daily === P.dayKey(now) ? 'Daily review done. The next one comes tomorrow.' : finished ? 'You are up to date. The next daily review comes when questions are due again.' : 'Finish your first lesson to unlock the daily review.'}</p>
+        {P.dailyReady(p, now) && <button className="btn go" onClick={() => go('daily')}>Start the daily review</button>}
         <button className="btn" onClick={() => go('review')}><Icon name="repeat" size={18} />{p.missed.length ? `Review ${p.missed.length} ${p.missed.length === 1 ? 'mistake' : 'mistakes'}` : 'Practise past lessons'}</button>
       </section>
 

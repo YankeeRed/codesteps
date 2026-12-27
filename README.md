@@ -4,7 +4,8 @@ An Android app that teaches programming in short, playful lessons, from the firs
 algorithms. Learners climb a mountain trail with Bit the goat and earn XP, hearts and streaks.
 Real Python runs on the phone, so lessons work offline.
 
-The course has 9 units and 27 lessons in three tiers: Beginner, Intermediate and Advanced.
+The course has 9 units and 27 lessons in three tiers: Beginner, Intermediate and Advanced. Each unit
+ends with a test (80% to pass), and a daily review brings questions back at growing intervals.
 
 ## Install and update
 
@@ -33,7 +34,11 @@ app and does not update itself.
 
 Every lesson also needs an entry in `src/content/guide.ts`: a fuller explanation, examples, common
 mistakes and two hints for its coding task. `src/content/walks.ts` holds the small program each lesson
-builds together with the learner. `npm test` runs those too.
+builds together with the learner, and `src/content/extra.ts` its extra practice. Unit tests and the
+daily review draw from both the lessons and the extra practice. `npm test` runs those too.
+
+Saved progress refers to exercises by position, so add new ones at the end of a list in `extra.ts`
+rather than inserting or reordering.
 
 Lessons are plain data in `src/content/`, with the exercise types described in `types.ts`. `npm test`
 checks that expected output is what Python prints, that puzzles have exactly one answer, and that code

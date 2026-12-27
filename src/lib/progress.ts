@@ -1,4 +1,4 @@
-import { findPractice, stops, units } from '../content';
+import { findPractice, practiceIds, stops, units } from '../content';
 
 export const MAX_HEARTS = 5;
 export const HEART_MS = 20 * 60 * 1000;
@@ -21,10 +21,19 @@ export type Progress = {
   heartsAt: number;
   /** Exercise ids to review. */
   missed: string[];
+  /** Unit id → best test score, 0 to 1. */
+  tests: Record<string, number>;
+  /** Exercise id → how well it is remembered, and the day to ask it again. */
+  cards: Record<string, Card>;
+  /** The last day the daily review was finished. */
+  daily: string;
 };
 
+/** `box` goes up with each right answer on or after the due day, and back to 0 after a mistake. */
+export type Card = { box: number; due: string };
+
 export const fresh = (): Progress => ({
-  v: 1, started: false, goal: 30, sound: true, xp: 0, days: {}, done: {}, opened: [], hearts: MAX_HEARTS, heartsAt: 0, missed: [],
+  v: 1, started: false, goal: 30, sound: true, xp: 0, days: {}, done: {}, opened: [], hearts: MAX_HEARTS, heartsAt: 0, missed: [], tests: {}, cards: {}, daily: '',
 });
 
 const KEY = 'codesteps';
@@ -36,6 +45,7 @@ export function parse(raw: string | null): Progress {
     const merged: Progress = { ...fresh(), ...p };
     // Lessons can change between versions, so drop reviews that no longer exist.
     merged.missed = merged.missed.filter(id => findPractice(id));
+    merged.cards = Object.fromEntries(Object.entries(merged.cards).filter(([id]) => findPractice(id)));
     return merged;
   } catch {
     return fresh();
@@ -102,3 +112,49 @@ export const startAt = (p: Progress, tier: number): Progress => ({
 });
 
 export const lessonXp = (right: number, repeat: boolean) => (repeat ? 5 : 10 + right);
+
+/** Days until a question comes back, by box. */
+const WAIT = [1, 1, 3, 7, 16, 35];
+export const DAILY_SIZE = 8;
+export const TEST_PASS = 0.8;
+
+/** Remember an answer, and decide when to ask again. */
+export function remember(p: Progress, id: string, ok: boolean, now = new Date()): Progress {
+  const old = p.cards[id], today = dayKey(now);
+  // Answering again before it is due proves little, so it changes nothing.
+  if (ok && old && old.due > today) return p;
+  const box = ok ? Math.min(WAIT.length - 1, (old?.box ?? 0) + 1) : 0;
+  return { ...p, cards: { ...p.cards, [id]: { box, due: dayKey(daysAgo(now, -WAIT[box])) } } };
+}
+
+const shuffle = <T>(xs: T[], rand: () => number) => xs.map(x => [rand(), x] as const).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+const isCode = (id: string) => findPractice(id)!.t === 'code';
+
+/** Today's review: due questions from finished lessons, weakest first, spread over lessons, at most one coding task. */
+export function dailyIds(p: Progress, now = new Date(), rand = Math.random): string[] {
+  const today = dayKey(now);
+  const box = (id: string) => (p.missed.includes(id) ? -1 : p.cards[id]?.box ?? 1);
+  const due = shuffle(stops.filter(s => s.lesson.id in p.done).flatMap(s => practiceIds(s.lesson)), rand)
+    .filter(id => !p.cards[id] || p.cards[id].due <= today)
+    .sort((a, b) => box(a) - box(b));
+  const picked: string[] = [];
+  for (const perLesson of [2, Infinity]) {
+    for (const id of due) {
+      if (picked.length === DAILY_SIZE) break;
+      if (picked.includes(id) || (isCode(id) && picked.some(isCode))) continue;
+      if (picked.filter(x => x.split('/')[0] === id.split('/')[0]).length < perLesson) picked.push(id);
+    }
+  }
+  return picked.sort((a, b) => Number(isCode(a)) - Number(isCode(b)));
+}
+
+export const dailyReady = (p: Progress, now = new Date()) => p.daily !== dayKey(now) && dailyIds(p, now).length > 0;
+
+/** A unit test: three questions from each lesson, mixed, then one coding task. */
+export function testIds(unitId: string, rand = Math.random): string[] {
+  const all = units.find(u => u.id === unitId)!.lessons.map(l => shuffle(practiceIds(l), rand));
+  return [...shuffle(all.flatMap(ids => ids.filter(id => !isCode(id)).slice(0, 3)), rand), shuffle(all.flat().filter(isCode), rand)[0]];
+}
+
+export const testOpen = (p: Progress, unitId: string) => units.find(u => u.id === unitId)!.lessons.every(l => l.id in p.done);
+export const passed = (p: Progress, unitId: string) => (p.tests[unitId] ?? 0) >= TEST_PASS;

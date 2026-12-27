@@ -75,6 +75,10 @@ def _candidates(line, prev):
     if m:
         yield out(text[:m.start()] + f"[{m[1]} if {m[3]} else {m[4]} {m[2]}]" + text[m.end():], "With an `else` you are choosing a value, so that part goes in front of the `for`.")
 
+    m = re.search(r"\[(.+?) if (.+?) (for .+? in [^\]]+)\]", text)
+    if m and " else " not in m[2]:
+        yield out(text[:m.start()] + f"[{m[1]} {m[3]} if {m[2]}]" + text[m.end():], "In a comprehension, the `if` that filters goes at the end.")
+
     # Parameters
     m = re.match(r"(def \w+\()(.+)(\):?)$", text)
     if m and "=" in m[2]:

@@ -1,6 +1,6 @@
 import { App as Native } from '@capacitor/app';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { stops } from '../content';
+import { stops, units } from '../content';
 import * as P from '../lib/progress';
 import { play, setSound } from '../lib/sound';
 import { isAndroid } from '../lib/update';
@@ -9,7 +9,7 @@ import { Guide, HelpProvider } from './Help';
 import { Icon, type IconName } from './icons';
 import { Me } from './Me';
 import { Playground } from './Playground';
-import { Session } from './Session';
+import { Session, type Play } from './Session';
 import { StoreContext, go } from './store';
 import { Trail } from './Trail';
 import { UpdateProvider } from './Updates';
@@ -55,16 +55,20 @@ export function App() {
 
   const lesson = hash.startsWith('lesson-') ? hash.slice(7) : null;
   const index = stops.findIndex(s => s.lesson.id === lesson);
-  const inSession = p.started && ((index >= 0 && P.isOpen(p, index)) || hash === 'review');
+  const unit = units.find(u => `test-${u.id}` === hash);
+  const playing: Play | null = !p.started ? null
+    : lesson && index >= 0 && P.isOpen(p, index) ? { kind: 'lesson', id: lesson }
+    : unit && P.testOpen(p, unit.id) ? { kind: 'test', id: unit.id }
+    : hash === 'review' || hash === 'daily' ? { kind: hash } : null;
   const tab = hash === 'me' || hash === 'playground' || hash === 'guide' ? hash : 'trail';
   const today = p.days[P.dayKey(new Date())] ?? 0;
 
   return (
     <StoreContext.Provider value={store}>
       <HelpProvider>
-      <UpdateProvider quiet={inSession}>
+      <UpdateProvider quiet={!!playing}>
         {!p.started ? <Welcome onPick={t => setP(q => P.startAt(q, t))} />
-          : inSession ? <Session key={hash} lesson={hash === 'review' ? null : lesson} />
+          : playing ? <Session key={hash} play={playing} />
           : (
             <div className="shell">
               <header className="top">
@@ -73,6 +77,9 @@ export function App() {
                 <span className="stat heart" aria-label={`${P.heartsNow(p)} hearts`}><Icon name="heart" />{P.heartsNow(p)}</span>
               </header>
               {tab === 'me' ? <Me /> : tab === 'guide' ? <Guide /> : tab === 'playground' ? <Playground /> : <Trail />}
+              {tab === 'trail' && P.dailyReady(p) && (
+                <button className="daily" onClick={() => go('daily')}><Icon name="repeat" /><span><b>Daily review</b>Keep what you learned fresh</span><b>Start</b></button>
+              )}
               <nav className="tabs" aria-label="Main">
                 {TABS.map(([id, label, icon]) => <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}><Icon name={icon} />{label}</button>)}
               </nav>

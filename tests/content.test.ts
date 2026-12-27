@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadPyodide } from 'pyodide';
 import { isPractice, stops, units } from '../src/content';
+import { extra } from '../src/content/extra';
 import { walks } from '../src/content/walks';
 import { errorGuide, topics } from '../src/content/guide';
 import { explainError, explainOutput, fillCode, gradeCode, sameOutput, type RunResult, type Trace } from '../src/lib/grade';
@@ -36,7 +37,8 @@ it('has unique ids', () => {
 for (const { lesson } of stops) {
   describe(lesson.id, () => {
     it('ends with writing real code', () => expect(lesson.items.at(-1)!.t).toBe('code'));
-    lesson.items.forEach((ex, i) => {
+    it('has extra practice', () => expect(extra[lesson.id].length).toBeGreaterThanOrEqual(4));
+    [...lesson.items, ...extra[lesson.id]].forEach((ex, i) => {
       it(`${i} ${ex.t}`, () => {
         if (!isPractice(ex)) {
           if (ex.code) {
@@ -204,7 +206,7 @@ describe('advice on mistakes', () => {
   });
   it('stays quiet when it does not know', () => { expect(run('$$').advice).toBeNull(); expect(run('print(n 3)').advice?.fix ?? '').not.toContain('"n 3"'); });
   it('explains every broken example in the course', () => {
-    const broken = [...topics.flatMap(t => t.slips.map(s => s.wrong)), ...errorGuide.map(e => e.code), ...stops.flatMap(s => s.lesson.items.flatMap(i => (i.t === 'bug' ? [i.code] : [])))];
+    const broken = [...topics.flatMap(t => t.slips.map(s => s.wrong)), ...errorGuide.map(e => e.code), ...stops.flatMap(s => s.lesson.items.flatMap(i => (i.t === 'bug' ? [i.code] : []))), ...Object.values(extra).flat().flatMap(i => (i.t === 'bug' ? [i.code] : []))];
     const silent = broken.filter(c => { const r = run(c); return r.kind && r.kind !== 'RecursionError' && !r.advice; });
     expect(silent).toEqual([]);
   });

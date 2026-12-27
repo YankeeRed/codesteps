@@ -10,7 +10,8 @@ import { CodeBlock, Rich, highlight } from './text';
 export const Editor = lazy(() => import('./Editor'));
 
 export type Result = { ok: boolean; why: string; answer?: string };
-type Props<T> = { ex: T; id: string; result: Result | null; done: (r: Result) => void; aid?: ReactNode };
+/** `exam` hides the hints during a unit test. */
+type Props<T> = { exam?: boolean; ex: T; id: string; result: Result | null; done: (r: Result) => void; aid?: ReactNode };
 
 const shuffle = <T,>(xs: T[]): T[] => {
   const a = [...xs];
@@ -140,7 +141,7 @@ export const Terminal = ({ run, code }: { run: RunResult; code: string }) => (
   </>
 );
 
-function CodeEx({ ex, id, result, done, aid }: Props<Code>) {
+function CodeEx({ ex, exam, id, result, done, aid }: Props<Code>) {
   const help = useHelp();
   const [code, setCode] = useState(ex.starter);
   const [run, setRun] = useState<{ result: RunResult; code: string } | null>(null);
@@ -161,6 +162,7 @@ function CodeEx({ ex, id, result, done, aid }: Props<Code>) {
     const problem = gradeCode(ex, code, r);
     if (problem) {
       setFails(f => f + 1);
+      if (exam && fails === 2) return done({ ok: false, answer: ex.solution, why: 'That was the third try. This is one way to solve it.' });
       if (!r.kind) setTip(problem);
     } else {
       done({ ok: !shown, why: shown ? 'You looked at the answer, so this one will come back once more.' : 'Your code does exactly what was asked.' });
@@ -177,9 +179,9 @@ function CodeEx({ ex, id, result, done, aid }: Props<Code>) {
       {busy && <p className="aim" role="status">Running… The first run takes a few seconds.</p>}
       {tip && <p className="tip" role="status"><Rich>{tip}</Rich></p>}
       {!busy && run && <Terminal run={run.result} code={run.code} />}
-      {!busy && run && <div className="more"><button className="link" onClick={() => help({ kind: 'steps', code, ex, id })}>Step through my code</button>{!result && <button className="link" onClick={() => help({ kind: 'hints', ex, id })}>Give me a hint</button>}</div>}
+      {!busy && run && !(exam && !result) && <div className="more"><button className="link" onClick={() => help({ kind: 'steps', code, ex, id })}>Step through my code</button>{!result && <button className="link" onClick={() => help({ kind: 'hints', ex, id })}>Give me a hint</button>}</div>}
       {tip && ex.out !== undefined && <div className="terminal want"><b>Expected</b><pre tabIndex={0}>{ex.out}</pre></div>}
-      {fails >= 2 && !shown && !result && <button className="link" onClick={() => { setShown(true); setCode(ex.solution); setTip(null); setRun(null); }}>Show me the answer</button>}
+      {!exam && fails >= 2 && !shown && !result && <button className="link" onClick={() => { setShown(true); setCode(ex.solution); setTip(null); setRun(null); }}>Show me the answer</button>}
       {!result && (
         <footer className="foot two">
           <button className="btn" disabled={busy} onClick={() => exec(false)}><Icon name="play" size={18} />Run</button>
