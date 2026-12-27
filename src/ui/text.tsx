@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from 'react';
+import { useHelp } from './store';
 
 /** Renders `code` spans. */
 export const Rich = ({ children }: { children: string }) => (
@@ -20,6 +21,9 @@ export function highlight(line: string): ReactNode[] {
   return out;
 }
 
-export const CodeBlock = ({ code }: { code: string }) => (
-  <pre className="code" tabIndex={0}><code>{code.split('\n').map((l, i) => <Fragment key={i}>{highlight(l)}{'\n'}</Fragment>)}</code></pre>
-);
+/** With `steps`, adds a button that runs the code line by line. */
+export function CodeBlock({ code, steps }: { code: string; steps?: boolean }) {
+  const help = useHelp();
+  const block = <pre className="code" tabIndex={0}><code>{code.split('\n').map((l, i) => <Fragment key={i}>{highlight(l)}{'\n'}</Fragment>)}</code></pre>;
+  return steps ? <div className="stepable">{block}<button className="link" onClick={() => help({ kind: 'steps', code })}>Step through this code</button></div> : block;
+}

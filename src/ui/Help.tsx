@@ -1,0 +1,209 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { stops, tiers } from '../content';
+import { errorGuide, topics, type Topic } from '../content/guide';
+import type { Practice } from '../content/types';
+import { explainError, fillCode, type Trace } from '../lib/grade';
+import { tracePython } from '../runner';
+import { Icon } from './icons';
+import { HelpContext, useHelp, type HelpView } from './store';
+import { CodeBlock, Rich, highlight } from './text';
+
+export const topicOf = (exerciseId: string) => topics.find(t => t.id === exerciseId.split('/')[0])!;
+const titleOf = (id: string) => stops.find(s => s.lesson.id === id)!.lesson.title;
+
+/** The finished, working code of an exercise, if it has any. */
+export function workingCode(ex: Practice): string | undefined {
+  switch (ex.t) {
+    case 'choice': case 'output': return ex.code;
+    case 'fill': return fillCode(ex.code, ex.blanks);
+    case 'order': return ex.lines.join('\n');
+    case 'bug': return ex.code.split('\n').map((l, i) => (i === ex.line ? ex.fix : l)).join('\n');
+    case 'code': return undefined;
+  }
+}
+
+function hintsFor(ex: Practice, topic: Topic): string[] {
+  switch (ex.t) {
+    case 'choice': return [`It is not this one: ${ex.options.at(-1)}`];
+    case 'output': {
+      const lines = ex.answer.split('\n');
+      return ['Go line by line. Write down the value of each variable as it changes.', lines.length > 1 ? `It prints ${lines.length} lines. The first is \`${lines[0]}\`.` : `The answer is ${ex.answer.length} ${ex.answer.length === 1 ? 'character' : 'characters'} long and starts with \`${ex.answer[0]}\`.`];
+    }
+    case 'fill': return ex.blanks.length > 1 ? [`The first blank is \`${ex.blanks[0]}\`.`] : [`It is not \`${ex.extra[0].trim()}\`.`];
+    case 'order': return [`It starts with \`${ex.lines[0]}\`.`, `It ends with \`${ex.lines.at(-1)!.trim()}\`.`];
+    case 'bug': {
+      const n = ex.code.split('\n').length, other = ex.line ? ex.line - 1 : Math.min(1, n - 1);
+      return [`Look closely at lines ${Math.min(ex.line, other) + 1} and ${Math.max(ex.line, other) + 1}.`];
+    }
+    case 'code': return topic.hints;
+  }
+}
+
+export function HelpProvider({ children }: { children: ReactNode }) {
+  const [view, open] = useState<HelpView | null>(null);
+  return (
+    <HelpContext.Provider value={open}>
+      {children}
+      {view && <Sheet key={JSON.stringify(view)} title={view.kind === 'steps' ? 'Step through the code' : view.kind === 'hints' ? 'Help' : titleOf(topicOf(view.id).id)} close={() => open(null)}>
+        {view.kind === 'steps' ? <Steps code={view.code} /> : view.kind === 'hints' ? <Hints ex={view.ex} id={view.id} /> : <TopicView topic={topicOf(view.id)} />}
+      </Sheet>}
+    </HelpContext.Provider>
+  );
+}
+
+function Sheet({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const shut = useRef(close);
+  shut.current = close;
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    box.current?.focus();
+    // Capture, so Back and Escape close the sheet before the lesson underneath hears them.
+    const back = (e: Event) => { e.preventDefault(); e.stopImmediatePropagation(); shut.current(); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') back(e); };
+    const leave = () => shut.current();
+    window.addEventListener('app-back', back, true);
+    window.addEventListener('keydown', key, true);
+    window.addEventListener('hashchange', leave);
+    return () => {
+      window.removeEventListener('app-back', back, true);
+      window.removeEventListener('keydown', key, true);
+      window.removeEventListener('hashchange', leave);
+      before?.focus();
+    };
+  }, []);
+  return (
+    <div className="veil low" onClick={e => { if (e.target === e.currentTarget) close(); }}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={box}>
+        <header><h2>{title}</h2><button className="icon" aria-label="Close" onClick={close}><Icon name="close" /></button></header>
+        <div className="inside">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/** How many hints have been shown per exercise, so reopening help keeps them. */
+const seen = new Map<string, number>();
+
+function Hints({ ex, id }: { ex: Practice; id: string }) {
+  const topic = topicOf(id), hints = hintsFor(ex, topic);
+  const [n, setN] = useState(seen.get(id) ?? (ex.t === 'code' ? 2 : 1)); // a coding task already shows its first hint
+  useEffect(() => { seen.set(id, n); }, [id, n]);
+  return (
+    <>
+      <ol className="hints">{hints.slice(0, n).map((h, i) => <li key={i}><Rich>{h}</Rich></li>)}</ol>
+      {n < hints.length && <button className="btn" onClick={() => setN(n + 1)}>Show a bigger hint</button>}
+      <h3>About this lesson: {titleOf(topic.id)}</h3>
+      <TopicView topic={topic} />
+    </>
+  );
+}
+
+export function TopicView({ topic }: { topic: Topic }) {
+  return (
+    <div className="topic">
+      {topic.text.map((t, i) => <p key={i}><Rich>{t}</Rich></p>)}
+      <h3>Examples</h3>
+      {topic.examples.map((e, i) => <div key={i} className="example"><p><Rich>{e.note}</Rich></p><CodeBlock code={e.code} steps /></div>)}
+      <h3>Common mistakes</h3>
+      {topic.slips.map((s, i) => (
+        <div key={i} className="slip">
+          <p><Rich>{s.why}</Rich></p>
+          <b className="no">Goes wrong</b><CodeBlock code={s.wrong} />
+          <b className="ok">Works</b><CodeBlock code={s.right} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function Steps({ code }: { code: string }) {
+  const [trace, setTrace] = useState<Trace | null>(null);
+  const [at, setAt] = useState(0);
+  const now = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    let live = true;
+    void tracePython(code).then(t => { if (live) setTrace(t); });
+    return () => { live = false; };
+  }, [code]);
+  useEffect(() => { now.current?.scrollIntoView({ block: 'nearest' }); }, [at, trace]);
+
+  if (!trace) return <p role="status">Running the code… The first run takes a few seconds.</p>;
+  const { steps } = trace, step = steps[at], last = at >= steps.length - 1;
+  const line = step?.line ?? (last ? trace.line : null);
+  const before = new Map(steps[at - 1]?.vars), sameCall = steps[at - 1]?.calls.join() === step?.calls.join();
+  const fn = step?.calls.at(-1);
+  const say = !step ? 'Nothing ran.'
+    : step.returned !== null ? `${fn}() is done and gives back ${step.returned}`
+    : step.line === null ? (trace.kind ? 'The program stopped with an error.' : 'The program is finished.')
+    : `Next up is line ${step.line}${fn && fn[0] !== '<' ? `, inside ${fn}()` : ''}`;
+
+  return (
+    <div className="steps">
+      <ol className="listing">{code.trimEnd().split('\n').map((l, i) => (
+        <li key={i} ref={line === i + 1 ? now : undefined} className={line === i + 1 ? (step?.line === null ? 'bad' : 'now') : ''}><i>{i + 1}</i><code>{highlight(l)}</code></li>
+      ))}</ol>
+      <p className="say" role="status">{say}</p>
+      <div className="pace">
+        <button className="btn" disabled={at === 0} onClick={() => setAt(at - 1)}>Back</button>
+        <button className="btn go" disabled={last} onClick={() => setAt(at + 1)}>Next step</button>
+      </div>
+      <input type="range" aria-label="Step" min={0} max={Math.max(0, steps.length - 1)} value={at} onChange={e => setAt(Number(e.target.value))} />
+      <p className="aim">Step {steps.length ? at + 1 : 0} of {steps.length}{trace.cut && '. The program goes on, but only the start is shown.'}</p>
+      {!!step?.calls.length && step.calls.length > 1 && <p className="aim">Waiting calls: <code>{step.calls.map(c => `${c}()`).join(' → ')}</code></p>}
+      <h3>Variables{fn && fn[0] !== '<' ? ` in ${fn}()` : ''}</h3>
+      {step?.vars.length ? (
+        <dl className="vars">{step.vars.map(([k, v]) => <div key={k} className={sameCall && before.get(k) !== v ? 'new' : ''}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      ) : <p className="aim">None yet</p>}
+      <div className="terminal"><b>Output so far</b><pre tabIndex={0}>{step?.out || '(nothing printed)'}</pre>
+        {last && trace.kind && <p className="err">{explainError(trace)}</p>}</div>
+    </div>
+  );
+}
+
+export function Guide() {
+  const [q, setQ] = useState('');
+  const list = useMemo(() => {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const hit = (s: string) => words.every(w => s.toLowerCase().includes(w));
+    return {
+      topics: topics.filter(t => hit([titleOf(t.id), ...t.text, ...t.examples.flatMap(e => [e.note, e.code]), ...t.slips.flatMap(s => [s.why, s.right])].join(' '))),
+      errors: errorGuide.filter(e => hit(`${e.name} error ${e.means} ${e.check}`)),
+    };
+  }, [q]);
+  return (
+    <main className="page guidebook">
+      <h1>Guide</h1>
+      <label className="search" htmlFor="search">Search the guide
+        <input id="search" type="search" value={q} placeholder="range, NameError, copy a list" onChange={e => setQ(e.target.value)} autoCapitalize="off" autoCorrect="off" />
+      </label>
+      {tiers.map((tier, i) => {
+        const some = list.topics.filter(t => stops.find(s => s.lesson.id === t.id)!.unit.tier === i);
+        return some.length > 0 && (
+          <section key={tier}><h2>{tier}</h2>
+            {some.map(t => <Fold key={t.id} title={titleOf(t.id)}><TopicView topic={t} /></Fold>)}
+          </section>
+        );
+      })}
+      {list.errors.length > 0 && (
+        <section><h2>Error messages</h2>
+          {list.errors.map(e => (
+            <Fold key={e.name} title={e.name}><div className="topic"><p><Rich>{e.means}</Rich></p><p><b>What to check:</b> <Rich>{e.check}</Rich></p><p>This code causes it:</p><CodeBlock code={e.code} /></div></Fold>
+          ))}
+        </section>
+      )}
+      {!list.topics.length && !list.errors.length && <p>Nothing matches “{q}”. Try a single word, such as list or loop.</p>}
+    </main>
+  );
+}
+
+/** Builds its content only when opened, which keeps the page light. */
+function Fold({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return <details onToggle={e => setOpen(e.currentTarget.open)}><summary>{title}</summary>{open && children}</details>;
+}
+
+export function HelpButton({ ex, id }: { ex: Practice; id: string }) {
+  const open = useHelp();
+  return <button className="icon help" aria-label="Help with this exercise" onClick={() => open({ kind: 'hints', ex, id })}><Icon name="help" size={26} /></button>;
+}

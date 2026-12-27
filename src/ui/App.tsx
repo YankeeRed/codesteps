@@ -5,6 +5,7 @@ import * as P from '../lib/progress';
 import { play, setSound } from '../lib/sound';
 import { isAndroid } from '../lib/update';
 import { Goat } from './Goat';
+import { Guide, HelpProvider } from './Help';
 import { Icon, type IconName } from './icons';
 import { Me } from './Me';
 import { Playground } from './Playground';
@@ -23,7 +24,7 @@ const useHash = () => {
   return h;
 };
 
-const TABS: [string, string, IconName][] = [['trail', 'Trail', 'trail'], ['playground', 'Playground', 'code'], ['me', 'Me', 'person']];
+const TABS: [string, string, IconName][] = [['trail', 'Trail', 'trail'], ['guide', 'Guide', 'book'], ['playground', 'Playground', 'code'], ['me', 'Me', 'person']];
 
 export function App() {
   const [p, setP] = useState(P.load);
@@ -44,7 +45,7 @@ export function App() {
     if (!isAndroid) return;
     const h = Native.addListener('backButton', () => {
       // A lesson in progress can cancel this to ask first.
-      if (!window.dispatchEvent(new Event('app-back', { cancelable: true }))) return;
+      if (!document.dispatchEvent(new Event('app-back', { cancelable: true, bubbles: true }))) return;
       const at = location.hash.slice(1);
       if (at && at !== 'trail') location.replace('#trail');
       else void Native.minimizeApp();
@@ -55,11 +56,12 @@ export function App() {
   const lesson = hash.startsWith('lesson-') ? hash.slice(7) : null;
   const index = stops.findIndex(s => s.lesson.id === lesson);
   const inSession = p.started && ((index >= 0 && P.isOpen(p, index)) || hash === 'review');
-  const tab = hash === 'me' || hash === 'playground' ? hash : 'trail';
+  const tab = hash === 'me' || hash === 'playground' || hash === 'guide' ? hash : 'trail';
   const today = p.days[P.dayKey(new Date())] ?? 0;
 
   return (
     <StoreContext.Provider value={store}>
+      <HelpProvider>
       <UpdateProvider quiet={inSession}>
         {!p.started ? <Welcome onPick={t => setP(q => P.startAt(q, t))} />
           : inSession ? <Session key={hash} lesson={hash === 'review' ? null : lesson} />
@@ -70,13 +72,14 @@ export function App() {
                 <span className="stat bolt" aria-label={`${today} of ${p.goal} XP today`}><Icon name="bolt" />{today}/{p.goal}</span>
                 <span className="stat heart" aria-label={`${P.heartsNow(p)} hearts`}><Icon name="heart" />{P.heartsNow(p)}</span>
               </header>
-              {tab === 'me' ? <Me /> : tab === 'playground' ? <Playground /> : <Trail />}
+              {tab === 'me' ? <Me /> : tab === 'guide' ? <Guide /> : tab === 'playground' ? <Playground /> : <Trail />}
               <nav className="tabs" aria-label="Main">
                 {TABS.map(([id, label, icon]) => <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}><Icon name={icon} />{label}</button>)}
               </nav>
             </div>
           )}
       </UpdateProvider>
+      </HelpProvider>
     </StoreContext.Provider>
   );
 }

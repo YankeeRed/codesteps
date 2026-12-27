@@ -3,13 +3,18 @@ import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadPyodide } from 'pyodide';
 import { isPractice, stops, units } from '../src/content';
-import { explainError, fillCode, gradeCode, sameOutput, type RunResult } from '../src/lib/grade';
+import { walks } from '../src/content/walks';
+import { errorGuide, topics } from '../src/content/guide';
+import { explainError, fillCode, gradeCode, sameOutput, type RunResult, type Trace } from '../src/lib/grade';
 
 let run: (code: string, check?: string) => RunResult;
+let trace: (code: string) => Trace;
 beforeAll(async () => {
   const py = await loadPyodide();
   py.runPython(readFileSync('src/runner/harness.py', 'utf8'));
   const fn = py.globals.get('run_user_code');
+  const tr = py.globals.get('trace_user_code');
+  trace = code => JSON.parse(tr(code));
   run = (code, check) => JSON.parse(fn(code, check ?? null));
 }, 60000);
 
@@ -92,5 +97,62 @@ describe('harness', () => {
     if (ex.t !== 'code') throw new Error();
     const cheat = '# for\nprint("2\\n4\\n6\\n8\\n10")';
     expect(gradeCode(ex, cheat, run(cheat))).toContain('loop');
+  });
+});
+
+describe('programs built together', () => {
+  it('has one for every lesson', () => expect(Object.keys(walks)).toEqual(stops.map(s => s.lesson.id)));
+  for (const [id, walk] of Object.entries(walks)) {
+    it(id, () => {
+      const code = walk.parts.map(p => p[0]).join('\n'), r = run(code), last = stops.find(s => s.lesson.id === id)!.lesson.items.at(-1)!;
+      expect(r.kind, r.error ?? '').toBeNull();
+      expect(r.out.trim()).not.toBe('');
+      if (last.t === 'code') expect(gradeCode(last, code, run(code, last.check)), 'must not give away the final task').not.toBeNull();
+    });
+  }
+});
+
+describe('guide', () => {
+  it('covers every lesson, with two hints each', () => {
+    expect(topics.map(t => t.id)).toEqual(stops.map(s => s.lesson.id));
+    for (const t of topics) expect(t.hints.length, t.id).toBe(2);
+  });
+  for (const t of topics) {
+    it(t.id, () => {
+      for (const e of t.examples) expect(run(e.code).kind, e.code).toBeNull();
+      for (const s of t.slips) {
+        const good = run(s.right), bad = run(s.wrong);
+        expect(good.kind, s.right).toBeNull();
+        expect(bad.kind !== null || bad.out !== good.out, `should go wrong:\n${s.wrong}`).toBe(true);
+      }
+    });
+  }
+  it('names each error correctly', () => { for (const e of errorGuide) expect(run(e.code).kind).toBe(e.name); });
+});
+
+describe('stepping through code', () => {
+  it('shows each line with the variables before it runs', () => {
+    const t = trace('a = 1\na = a + 1\nprint(a)');
+    expect(t.steps.map(s => s.line)).toEqual([1, 2, 3, null]);
+    expect(t.steps[2].vars).toEqual([['a', '2']]);
+    expect(t.steps.at(-1)!.out).toBe('2\n');
+  });
+  it('follows calls and what they return', () => {
+    const t = trace('def f(n):\n    if n == 0:\n        return 0\n    return n + f(n - 1)\nprint(f(2))');
+    expect(Math.max(...t.steps.map(s => s.calls.length))).toBe(3);
+    expect(t.steps.filter(s => s.returned).map(s => s.returned)).toEqual(['0', '1', '3']);
+  });
+  it('shows objects by their data', () => {
+    const t = trace('class G:\n    def __init__(self):\n        self.x = 1\ng = G()');
+    expect(t.steps.at(-1)!.vars).toEqual([['g', 'G(x=1)']]);
+  });
+  it('stops long loops and reports errors', () => {
+    expect(trace('while True:\n    pass').cut).toBe(true);
+    expect(trace('x = 1\nprint(y)')).toMatchObject({ kind: 'NameError', line: 2 });
+    expect(trace('print(').kind).toBe('SyntaxError');
+  });
+  it('matches the real output of every example in the course', () => {
+    const codes = [...topics.flatMap(t => t.examples.map(e => e.code)), ...stops.flatMap(s => s.lesson.items.flatMap(i => (i.t === 'learn' && i.code ? [i.code] : i.t === 'output' ? [i.code] : [])))];
+    for (const c of codes) { const t = trace(c); if (!t.cut) expect(t.steps.at(-1)!.out, c).toBe(run(c).out); }
   });
 });

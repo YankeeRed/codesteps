@@ -31,6 +31,10 @@ app and does not update itself.
 
 ## Add lessons
 
+Every lesson also needs an entry in `src/content/guide.ts`: a fuller explanation, examples, common
+mistakes and two hints for its coding task. `src/content/walks.ts` holds the small program each lesson
+builds together with the learner. `npm test` runs those too.
+
 Lessons are plain data in `src/content/`, with the exercise types described in `types.ts`. `npm test`
 checks that expected output is what Python prints, that puzzles have exactly one answer, and that code
 tasks accept their solution but not their starter code.

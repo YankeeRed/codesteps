@@ -6,6 +6,12 @@ export type RunResult = {
   failed: string | null;
 };
 
+export type Step = {
+  /** The line about to run, or null once the program has ended. */
+  line: number | null; vars: [string, string][]; out: string; calls: string[]; returned: string | null;
+};
+export type Trace = { steps: Step[]; error: string | null; kind: string | null; line: number | null; cut: boolean };
+
 /** Ignore trailing spaces and blank lines at either end; everything else must match. */
 export const tidy = (s: string) =>
   s.replace(/\r/g, '').split('\n').map(l => l.trimEnd()).join('\n').replace(/^\n+|\n+$/g, '');
@@ -46,7 +52,7 @@ const hints: Record<string, string> = {
   RecursionError: 'The function keeps calling itself. Add a case where it stops.',
 };
 
-export function explainError(run: RunResult): string {
+export function explainError(run: Pick<RunResult, 'kind' | 'error' | 'line'>): string {
   const where = run.line ? ` on line ${run.line}` : '';
   const head = run.kind === 'Output' || run.kind === 'Timeout' ? run.error! : `${run.kind}${where}: ${run.error}`;
   return hints[run.kind ?? ''] ? `${head}\n${hints[run.kind!]}` : head;

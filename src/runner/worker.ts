@@ -1,12 +1,14 @@
 import harness from './harness.py?raw';
 
 let run: (code: string, check: string | null) => string;
+let trace: (code: string) => string;
 
 async function boot(base: string) {
   const { loadPyodide } = await import(/* @vite-ignore */ base + 'pyodide.mjs');
   const py = await loadPyodide({ indexURL: base });
   py.runPython(harness);
   run = py.globals.get('run_user_code');
+  trace = py.globals.get('trace_user_code');
 }
 
 self.onmessage = async (e: MessageEvent) => {
@@ -16,7 +18,7 @@ self.onmessage = async (e: MessageEvent) => {
       await boot(m.base);
       postMessage({ ready: true });
     } else {
-      postMessage({ id: m.id, result: JSON.parse(run(m.code, m.check ?? null)) });
+      postMessage({ id: m.id, result: JSON.parse(m.trace ? trace(m.code) : run(m.code, m.check ?? null)) });
     }
   } catch (err) {
     postMessage({ id: m.id, crash: String(err) });

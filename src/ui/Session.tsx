@@ -1,18 +1,31 @@
 import { useEffect, useRef, useState } from 'react';
 import { findPractice, isPractice, stops } from '../content';
-import type { Item } from '../content/types';
+import type { Item, Learn, Practice } from '../content/types';
+import { walks, type Walk } from '../content/walks';
 import * as P from '../lib/progress';
 import { play } from '../lib/sound';
-import { Exercise, type Result } from './Exercise';
+import { runPython, warmUp } from '../runner';
+import type { RunResult } from '../lib/grade';
+import { Exercise, Terminal, type Result } from './Exercise';
 import { Goat } from './Goat';
+import { HelpButton, topicOf, workingCode } from './Help';
 import { Icon } from './icons';
-import { go, goHome, useStore } from './store';
-import { CodeBlock, Rich } from './text';
+import { go, goHome, useHelp, useStore } from './store';
+import { CodeBlock, Rich, highlight } from './text';
 
-type Step = { id: string; item: Item; again?: boolean };
+/** `reminder` marks a guided question: it shows the idea just taught and costs no heart. */
+type Step = { id: string; item: Item | Walk; again?: boolean; reminder?: Learn };
+const isTask = (item: Item | Walk): item is Practice => item.t !== 'walk' && isPractice(item);
 
-const lessonSteps = (id: string): Step[] =>
-  stops.find(s => s.lesson.id === id)!.lesson.items.map((item, i) => ({ id: `${id}/${i}`, item }));
+/** Learn the idea, build something together, answer with a reminder, then work alone. */
+function lessonSteps(id: string): Step[] {
+  const { items } = stops.find(s => s.lesson.id === id)!.lesson;
+  const steps = items.map((item, i): Step => {
+    const before = items[i - 1];
+    return { id: `${id}/${i}`, item, reminder: before?.t === 'learn' ? before : undefined };
+  });
+  return [steps[0], { id: `${id}/walk`, item: walks[id] }, ...steps.slice(1)];
+}
 
 /** Missed exercises first; with none, a mix from finished lessons. */
 function reviewSteps(p: P.Progress): Step[] {
@@ -27,6 +40,7 @@ function reviewSteps(p: P.Progress): Step[] {
 
 export function Session({ lesson }: { lesson: string | null }) {
   const { p, set } = useStore();
+  const help = useHelp();
   const [steps, setSteps] = useState(() => (lesson ? lessonSteps(lesson) : reviewSteps(p)));
   const [repeat] = useState(() => !!lesson && lesson in p.done);
   const [at, setAt] = useState(0);
@@ -49,7 +63,7 @@ export function Session({ lesson }: { lesson: string | null }) {
   }, [end, out, at]);
 
   const finish = () => {
-    const total = steps.filter(s => !s.again && s.item.t !== 'learn').length;
+    const total = steps.filter(s => !s.again && isTask(s.item)).length;
     const right = total - slips;
     const xp = lesson ? P.lessonXp(right, repeat) : 5 + right;
     const share = total ? right / total : 1;
@@ -79,8 +93,8 @@ export function Session({ lesson }: { lesson: string | null }) {
     setSteps(s => [...s, { ...step, again: true }]);
     set(q => {
       const r2 = q.missed.includes(step.id) ? q : { ...q, missed: [...q.missed, step.id] };
-      // Writing code is for experimenting, so it never costs a heart.
-      return usesHearts && step.item.t !== 'code' ? P.loseHeart(r2) : r2;
+      // Guided questions and writing code are for trying things out, so they never cost a heart.
+      return usesHearts && !step.reminder && step.item.t !== 'code' ? P.loseHeart(r2) : r2;
     });
   };
 
@@ -88,7 +102,7 @@ export function Session({ lesson }: { lesson: string | null }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (e.key !== 'Enter' || asking || el.closest('textarea, .editor') || (el.tagName === 'BUTTON' && !el.classList.contains('option') && !el.classList.contains('token'))) return;
+      if (e.key !== 'Enter' || asking || document.querySelector('.sheet') || el.closest('textarea, .editor') || (el.tagName === 'BUTTON' && !el.classList.contains('option') && !el.classList.contains('token'))) return;
       const b = document.getElementById('next') ?? document.getElementById('check');
       if (b && !(b as HTMLButtonElement).disabled) { e.preventDefault(); b.click(); }
     };
@@ -112,17 +126,19 @@ export function Session({ lesson }: { lesson: string | null }) {
       <header className="bar">
         <button className="icon" aria-label="Leave" onClick={() => (at === 0 ? goHome() : setAsking(true))}><Icon name="close" /></button>
         <div className="progress" role="progressbar" aria-label="Lesson progress" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={at}><i style={{ width: `${((at + (result?.ok ? 1 : 0)) / steps.length) * 100}%` }} /></div>
+        {step && isTask(step.item) && !result && <HelpButton ex={step.item} id={step.id} />}
         {usesHearts && <span className="stat heart" aria-label={`${hearts} hearts left`}><Icon name="heart" />{hearts}</span>}
       </header>
       <main className="work" ref={body}>
         <div className="col" key={at}>
           {step.again && <p className="again"><Icon name="repeat" size={18} />Try this one again</p>}
-          {isPractice(step.item)
-            ? <Exercise ex={step.item} result={result} done={done} />
+          {isTask(step.item)
+            ? <Exercise ex={step.item} result={result} done={done} aid={!result && <Aid step={step} />} />
+            : step.item.t === 'walk' ? <Together walk={step.item} next={next} />
             : <>
                 <h1>{step.item.title}</h1>
                 <p className="lead"><Rich>{step.item.body}</Rich></p>
-                {step.item.code && <CodeBlock code={step.item.code} />}
+                {step.item.code && <CodeBlock code={step.item.code} steps />}
                 <footer className="foot"><button className="btn go" id="next" onClick={next}>Got it</button></footer>
               </>}
         </div>
@@ -138,6 +154,10 @@ export function Session({ lesson }: { lesson: string | null }) {
                 <p><Rich>{result.why}</Rich></p>
               </div>
             </div>
+            <div className="more">
+              {isTask(step.item) && workingCode(step.item) && <button className="link" onClick={() => help({ kind: 'steps', code: workingCode(step.item as Practice)! })}>{step.item.t === 'bug' ? 'Step through the fix' : 'Step through the code'}</button>}
+              <button className="link" onClick={() => help({ kind: 'topic', id: step.id })}>Learn more</button>
+            </div>
             <button className="btn" id="next" onClick={next}>Continue</button>
           </div>
         </footer>
@@ -150,6 +170,61 @@ export function Session({ lesson }: { lesson: string | null }) {
         </div></div>
       )}
     </div>
+  );
+}
+
+/** Support shown under a question while the learner is not yet on their own. */
+function Aid({ step }: { step: Step }) {
+  const { item, reminder } = step;
+  const start = item.t === 'code' ? topicOf(step.id).hints[0] : null;
+  if (!start && !reminder) return null;
+  return (
+    <aside className="aid">
+      <Goat size={48} />
+      <div>
+        <b>{start ? 'How to start' : 'Remember'}</b>
+        <p><Rich>{start ?? reminder!.body}</Rich></p>
+        {!start && <p className="free">This one does not cost a heart.</p>}
+      </div>
+    </aside>
+  );
+}
+
+/** Builds a program with the learner, a part at a time, then runs it. */
+function Together({ walk, next }: { walk: Walk; next: () => void }) {
+  const [at, setAt] = useState(0);
+  const [run, setRun] = useState<RunResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const help = useHelp();
+  const end = useRef<HTMLDivElement>(null);
+  const code = walk.parts.map(p => p[0]).join('\n');
+  const built = at === walk.parts.length - 1;
+  useEffect(() => { warmUp(); }, []);
+  useEffect(() => { if (at || run) end.current?.scrollIntoView({ block: 'end' }); }, [at, run]);
+  const exec = async () => { setBusy(true); setRun(await runPython(code)); setBusy(false); };
+  let line = 0;
+  return (
+    <>
+      <p className="again together">Let’s do one together</p>
+      <h1><Rich>{walk.goal}</Rich></h1>
+      <ol className="listing whole">
+        {walk.parts.slice(0, at + 1).flatMap(([c], i) => c.split('\n').map(l => {
+          line++;
+          return <li key={line} className={i === at && !run ? 'now' : ''}><i>{line}</i><code>{highlight(l)}</code></li>;
+        }))}
+      </ol>
+      {run ? <Terminal run={run} /> : (
+        <aside className="aid" role="status"><Goat size={48} /><div><p><Rich>{walk.parts[at][1]}</Rich></p></div></aside>
+      )}
+      {run && <button className="link" onClick={() => help({ kind: 'steps', code })}>Watch it run step by step</button>}
+      <div ref={end} />
+      <footer className="foot two">
+        <button className="btn" disabled={at === 0 || busy} onClick={() => (run ? setRun(null) : setAt(at - 1))}>Back</button>
+        {run ? <button className="btn go" id="next" onClick={next}>My turn</button>
+          : built ? <button className="btn go" id="next" disabled={busy} onClick={exec}>{busy ? 'Running…' : 'Run it'}</button>
+          : <button className="btn go" id="next" onClick={() => setAt(at + 1)}>Next line</button>}
+      </footer>
+    </>
   );
 }
 

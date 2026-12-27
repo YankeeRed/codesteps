@@ -1,14 +1,15 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Bug, Choice, Code, Fill, Order, Output, Practice } from '../content/types';
 import { explainError, fillCode, gradeCode, sameOutput, type RunResult } from '../lib/grade';
 import { runPython, warmUp } from '../runner';
 import { Icon } from './icons';
+import { useHelp } from './store';
 import { CodeBlock, Rich, highlight } from './text';
 
 export const Editor = lazy(() => import('./Editor'));
 
 export type Result = { ok: boolean; why: string; answer?: string };
-type Props<T> = { ex: T; result: Result | null; done: (r: Result) => void };
+type Props<T> = { ex: T; result: Result | null; done: (r: Result) => void; aid?: ReactNode };
 
 const shuffle = <T,>(xs: T[]): T[] => {
   const a = [...xs];
@@ -23,12 +24,13 @@ const Check = ({ ready, onClick, label = 'Check' }: { ready: boolean; onClick: (
   <footer className="foot"><button className="btn go" id="check" disabled={!ready} onClick={onClick}>{label}</button></footer>
 );
 
-function ChoiceEx({ ex, result, done }: Props<Choice>) {
+function ChoiceEx({ ex, result, done, aid }: Props<Choice>) {
   const options = useMemo(() => shuffle(ex.options), [ex]);
   const [pick, setPick] = useState<string | null>(null);
   return (
     <>
       <h1><Rich>{ex.ask}</Rich></h1>
+      {aid}
       {ex.code && <CodeBlock code={ex.code} />}
       <div className="options">
         {options.map(o => (
@@ -41,12 +43,13 @@ function ChoiceEx({ ex, result, done }: Props<Choice>) {
   );
 }
 
-function OutputEx({ ex, result, done }: Props<Output>) {
+function OutputEx({ ex, result, done, aid }: Props<Output>) {
   const [text, setText] = useState('');
   const rows = ex.answer.split('\n').length;
   return (
     <>
       <h1>What will this print?</h1>
+      {aid}
       <CodeBlock code={ex.code} />
       <label className="field" htmlFor="output">{rows > 1 ? 'Type the output, one line per print' : 'Type the output'}
         <textarea id="output" rows={Math.max(2, rows)} value={text} disabled={!!result} onChange={e => setText(e.target.value)}
@@ -57,7 +60,7 @@ function OutputEx({ ex, result, done }: Props<Output>) {
   );
 }
 
-function FillEx({ ex, result, done }: Props<Fill>) {
+function FillEx({ ex, result, done, aid }: Props<Fill>) {
   const bank = useMemo(() => shuffle([...ex.blanks, ...ex.extra]), [ex]);
   const [picks, setPicks] = useState<(number | null)[]>(ex.blanks.map(() => null));
   const put = (i: number) => setPicks(ps => { const at = ps.indexOf(null); return at < 0 ? ps : ps.map((p, j) => (j === at ? i : p)); });
@@ -67,6 +70,7 @@ function FillEx({ ex, result, done }: Props<Fill>) {
   return (
     <>
       <h1><Rich>{ex.ask}</Rich></h1>
+      {aid}
       <pre className="code"><code>{ex.code.split(/(___)/).map((part, k) => {
         if (part !== '___') return <span key={k}>{highlight(part)}</span>;
         const at = ++n, i = picks[at];
@@ -82,7 +86,7 @@ function FillEx({ ex, result, done }: Props<Fill>) {
   );
 }
 
-function OrderEx({ ex, result, done }: Props<Order>) {
+function OrderEx({ ex, result, done, aid }: Props<Order>) {
   const bank = useMemo(() => {
     let s = shuffle(ex.lines);
     while (s.join() === ex.lines.join()) s = shuffle(ex.lines);
@@ -92,6 +96,7 @@ function OrderEx({ ex, result, done }: Props<Order>) {
   return (
     <>
       <h1><Rich>{ex.ask}</Rich></h1>
+      {aid}
       <p className="aim">Tap the lines in the right order. Tap a placed line to take it back.</p>
       <ol className="placed">
         {ex.lines.map((_, i) => (
@@ -107,11 +112,12 @@ function OrderEx({ ex, result, done }: Props<Order>) {
   );
 }
 
-function BugEx({ ex, result, done }: Props<Bug>) {
+function BugEx({ ex, result, done, aid }: Props<Bug>) {
   const [pick, setPick] = useState<number | null>(null);
   return (
     <>
       <h1><Rich>{ex.ask}</Rich></h1>
+      {aid}
       <ol className="buglines">
         {ex.code.split('\n').map((l, i) => (
           <li key={i}><button aria-pressed={pick === i} disabled={!!result} onClick={() => setPick(i)}
@@ -131,7 +137,8 @@ export const Terminal = ({ run }: { run: RunResult }) => (
   </div>
 );
 
-function CodeEx({ ex, result, done }: Props<Code>) {
+function CodeEx({ ex, result, done, aid }: Props<Code>) {
+  const help = useHelp();
   const [code, setCode] = useState(ex.starter);
   const [run, setRun] = useState<RunResult | null>(null);
   const [tip, setTip] = useState<string | null>(null);
@@ -160,12 +167,14 @@ function CodeEx({ ex, result, done }: Props<Code>) {
   return (
     <>
       <h1><Rich>{ex.ask}</Rich></h1>
+      {aid}
       <Suspense fallback={<div className="editor loading">Opening the editor…</div>}>
         <Editor value={code} onChange={setCode} onRun={() => exec(false)} label="Your Python code" />
       </Suspense>
       {busy && <p className="aim" role="status">Running… The first run takes a few seconds.</p>}
       {tip && <p className="tip" role="status"><Rich>{tip}</Rich></p>}
       {!busy && run && <Terminal run={run} />}
+      {!busy && run && <button className="link" onClick={() => help({ kind: 'steps', code })}>Step through my code</button>}
       {tip && ex.out !== undefined && <div className="terminal want"><b>Expected</b><pre tabIndex={0}>{ex.out}</pre></div>}
       {fails >= 2 && !shown && !result && <button className="link" onClick={() => { setShown(true); setCode(ex.solution); setTip(null); setRun(null); }}>Show me the answer</button>}
       {!result && (

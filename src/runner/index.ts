@@ -1,4 +1,4 @@
-import type { RunResult } from '../lib/grade';
+import type { RunResult, Trace } from '../lib/grade';
 
 const TIME_LIMIT = 6000;
 type Engine = { worker: Worker; ready: Promise<void> };
@@ -23,9 +23,10 @@ export function stop() {
   engine = null;
 }
 
-const problem = (kind: string, error: string): RunResult => ({ out: '', error, kind, line: null, failed: null });
+type Problem = { kind: string; error: string; line: null };
+const problem = (kind: string, error: string): Problem => ({ kind, error, line: null });
 
-async function once(code: string, check?: string): Promise<RunResult> {
+async function once<T>(message: { code: string; check?: string; trace?: boolean }): Promise<T | Problem> {
   const { worker, ready } = warmUp();
   try {
     await ready;
@@ -43,12 +44,19 @@ async function once(code: string, check?: string): Promise<RunResult> {
       if (e.data.crash) stop();
       resolve(e.data.crash ? problem('Crash', 'Python crashed and was restarted. Try again.') : e.data.result);
     };
-    worker.postMessage({ id: 1, code, check });
+    worker.postMessage({ id: 1, ...message });
   });
 }
 
-export function runPython(code: string, check?: string): Promise<RunResult> {
-  const next = queue.then(() => once(code, check));
+function enqueue<T>(message: Parameters<typeof once>[0]): Promise<T | Problem> {
+  const next = queue.then(() => once<T>(message));
   queue = next;
   return next;
 }
+
+export const runPython = async (code: string, check?: string): Promise<RunResult> =>
+  ({ out: '', failed: null, ...(await enqueue<RunResult>({ code, check })) });
+
+/** Records the state before every line, for stepping through. */
+export const tracePython = async (code: string): Promise<Trace> =>
+  ({ steps: [], cut: false, ...(await enqueue<Trace>({ code, trace: true })) });
