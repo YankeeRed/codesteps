@@ -203,3 +203,8 @@ details { border: 2px solid var(--line); border-radius: 16px; } summary { paddin
 .pace label { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; font-size: 15px; color: var(--soft); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pace input { flex: 1; height: 32px; margin: 0; accent-color: var(--orange-deep); }
 .terminal mark { background: none; color: #ffd978; }
+
+/* Explaining a mistake */
+.aid > div { flex: 1; display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); } .aid .label { font-size: 14px; font-weight: 600; margin-top: 4px; }
+.aid .code { padding: 10px 14px; font-size: 15px; white-space: pre-wrap; border-radius: 12px; overflow-wrap: anywhere; }
+.aid .raw { border: 0; font-size: 14px; } .aid .raw summary { padding: 10px 0; color: #6d4a22; } .aid .raw p { font-family: var(--mono); overflow-wrap: anywhere; }

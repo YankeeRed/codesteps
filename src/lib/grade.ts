@@ -1,9 +1,13 @@
 import type { Code } from '../content/types';
 
+/** A plain explanation of a mistake, with the corrected line when there is one. */
+export type Advice = { say: string; line: number; fix: string | null };
+
 export type RunResult = {
   out: string; error: string | null; kind: string | null; line: number | null;
   /** Message from a failed check. */
   failed: string | null;
+  advice: Advice | null;
 };
 
 export type Step = {
@@ -12,7 +16,7 @@ export type Step = {
   /** What the line is about to do, in plain words. */
   say: string;
 };
-export type Trace = { steps: Step[]; error: string | null; kind: string | null; line: number | null; cut: boolean };
+export type Trace = { steps: Step[]; error: string | null; kind: string | null; line: number | null; cut: boolean; advice: Advice | null };
 
 /** Ignore trailing spaces and blank lines at either end; everything else must match. */
 export const tidy = (s: string) =>
@@ -35,9 +39,22 @@ export function gradeCode(ex: Code, code: string, run: RunResult): string | null
   if (missing) return missing[1];
   if (run.failed) return run.failed;
   if (ex.out !== undefined && !sameOutput(run.out, ex.out)) {
-    return tidy(run.out) === '' ? 'Nothing was printed. Use print() to show your answer.' : 'The output is not quite what was asked for. Compare the two below.';
+    return explainOutput(tidy(run.out), tidy(ex.out));
   }
   return null;
+}
+
+/** Says what is different between what was printed and what was asked for. */
+export function explainOutput(got: string, want: string): string {
+  if (!got) return 'Nothing was printed. Use `print()` to show your answer.';
+  if (got.toLowerCase() === want.toLowerCase()) return 'Very close. Only the capital letters are different.';
+  if (got.replace(/\s/g, '') === want.replace(/\s/g, '')) return 'Very close. Only the spaces or line breaks are different.';
+  if (got.replace(/[^\w\s]/g, '') === want.replace(/[^\w\s]/g, '')) return 'Very close. Check the punctuation, such as commas and full stops.';
+  const g = got.split('\n'), w = want.split('\n'), i = w.findIndex((l, n) => l !== g[n]);
+  if (i < 0) return `The first ${w.length === 1 ? 'line is' : `${w.length} lines are`} right, but then too much is printed. Extra: \`${g[w.length]}\`.`;
+  if (g[i] === undefined) return `Good so far. Still missing after that: \`${w[i]}\`.`;
+  if (g[i] && w[i].startsWith(g[i])) return `Good start. After \`${g[i]}\` there should also be \`${w[i].slice(g[i].length).trim()}\`.`;
+  return `${w.length > 1 ? `Line ${i + 1} of the output` : 'The output'} should be \`${w[i]}\`, but yours is \`${g[i] || ' '}\`.`;
 }
 
 const hints: Record<string, string> = {
@@ -53,6 +70,9 @@ const hints: Record<string, string> = {
   AttributeError: 'This value has no method or attribute with that name.',
   RecursionError: 'The function keeps calling itself. Add a case where it stops.',
 };
+
+/** The general hint for an error, used when there is no specific advice. */
+export const generalHint = (kind: string | null) => hints[kind ?? ''] ?? 'Read the line again slowly, one character at a time.';
 
 export function explainError(run: Pick<RunResult, 'kind' | 'error' | 'line'>): string {
   const where = run.line ? ` on line ${run.line}` : '';

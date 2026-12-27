@@ -55,8 +55,8 @@ function enqueue<T>(message: Parameters<typeof once>[0]): Promise<T | Problem> {
 }
 
 export const runPython = async (code: string, check?: string): Promise<RunResult> =>
-  ({ out: '', failed: null, ...(await enqueue<RunResult>({ code, check })) });
+  ({ out: '', failed: null, advice: null, ...(await enqueue<RunResult>({ code, check })) });
 
 /** Records the state before every line, for stepping through. */
 export const tracePython = async (code: string): Promise<Trace> =>
-  ({ steps: [], cut: false, ...(await enqueue<Trace>({ code, trace: true })) });
+  ({ steps: [], cut: false, advice: null, ...(await enqueue<Trace>({ code, trace: true })) });

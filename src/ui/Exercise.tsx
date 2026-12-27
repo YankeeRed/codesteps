@@ -1,7 +1,8 @@
 import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Bug, Choice, Code, Fill, Order, Output, Practice } from '../content/types';
-import { explainError, fillCode, gradeCode, sameOutput, type RunResult } from '../lib/grade';
+import { fillCode, gradeCode, sameOutput, type RunResult } from '../lib/grade';
 import { runPython, warmUp } from '../runner';
+import { AdviceBox } from './Advice';
 import { Icon } from './icons';
 import { useHelp } from './store';
 import { CodeBlock, Rich, highlight } from './text';
@@ -9,7 +10,7 @@ import { CodeBlock, Rich, highlight } from './text';
 export const Editor = lazy(() => import('./Editor'));
 
 export type Result = { ok: boolean; why: string; answer?: string };
-type Props<T> = { ex: T; result: Result | null; done: (r: Result) => void; aid?: ReactNode };
+type Props<T> = { ex: T; id: string; result: Result | null; done: (r: Result) => void; aid?: ReactNode };
 
 const shuffle = <T,>(xs: T[]): T[] => {
   const a = [...xs];
@@ -129,18 +130,20 @@ function BugEx({ ex, result, done, aid }: Props<Bug>) {
   );
 }
 
-export const Terminal = ({ run }: { run: RunResult }) => (
-  <div className="terminal" role="status">
+export const Terminal = ({ run, code }: { run: RunResult; code: string }) => (
+  <>
+  {run.kind && <AdviceBox run={run} code={code} />}
+  {(run.out || !run.kind) && <div className="terminal" role="status">
     <b>Output</b>
-    <pre tabIndex={0}>{run.out || (run.kind ? '' : '(nothing printed)')}</pre>
-    {run.kind && <p className="err">{explainError(run)}</p>}
-  </div>
+    <pre tabIndex={0}>{run.out || '(nothing printed)'}</pre>
+  </div>}
+  </>
 );
 
-function CodeEx({ ex, result, done, aid }: Props<Code>) {
+function CodeEx({ ex, id, result, done, aid }: Props<Code>) {
   const help = useHelp();
   const [code, setCode] = useState(ex.starter);
-  const [run, setRun] = useState<RunResult | null>(null);
+  const [run, setRun] = useState<{ result: RunResult; code: string } | null>(null);
   const [tip, setTip] = useState<string | null>(null);
   const [fails, setFails] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -152,7 +155,7 @@ function CodeEx({ ex, result, done, aid }: Props<Code>) {
     setBusy(true);
     setTip(null);
     const r = await runPython(code, check ? ex.check : undefined);
-    setRun(r);
+    setRun({ result: r, code });
     setBusy(false);
     if (!check) return;
     const problem = gradeCode(ex, code, r);
@@ -173,8 +176,8 @@ function CodeEx({ ex, result, done, aid }: Props<Code>) {
       </Suspense>
       {busy && <p className="aim" role="status">Running… The first run takes a few seconds.</p>}
       {tip && <p className="tip" role="status"><Rich>{tip}</Rich></p>}
-      {!busy && run && <Terminal run={run} />}
-      {!busy && run && <button className="link" onClick={() => help({ kind: 'steps', code })}>Step through my code</button>}
+      {!busy && run && <Terminal run={run.result} code={run.code} />}
+      {!busy && run && <div className="more"><button className="link" onClick={() => help({ kind: 'steps', code, ex, id })}>Step through my code</button>{!result && <button className="link" onClick={() => help({ kind: 'hints', ex, id })}>Give me a hint</button>}</div>}
       {tip && ex.out !== undefined && <div className="terminal want"><b>Expected</b><pre tabIndex={0}>{ex.out}</pre></div>}
       {fails >= 2 && !shown && !result && <button className="link" onClick={() => { setShown(true); setCode(ex.solution); setTip(null); setRun(null); }}>Show me the answer</button>}
       {!result && (

@@ -5,13 +5,14 @@ import { loadPyodide } from 'pyodide';
 import { isPractice, stops, units } from '../src/content';
 import { walks } from '../src/content/walks';
 import { errorGuide, topics } from '../src/content/guide';
-import { explainError, fillCode, gradeCode, sameOutput, type RunResult, type Trace } from '../src/lib/grade';
+import { explainError, explainOutput, fillCode, gradeCode, sameOutput, type RunResult, type Trace } from '../src/lib/grade';
 
 let run: (code: string, check?: string) => RunResult;
 let trace: (code: string) => Trace;
 beforeAll(async () => {
   const py = await loadPyodide();
   py.runPython(readFileSync('src/runner/harness.py', 'utf8'));
+  py.runPython(readFileSync('src/runner/advice.py', 'utf8'));
   const fn = py.globals.get('run_user_code');
   const tr = py.globals.get('trace_user_code');
   trace = code => JSON.parse(tr(code));
@@ -172,5 +173,45 @@ describe('stepping through code', () => {
   it('matches the real output of every example in the course', () => {
     const codes = [...topics.flatMap(t => t.examples.map(e => e.code)), ...stops.flatMap(s => s.lesson.items.flatMap(i => (i.t === 'learn' && i.code ? [i.code] : i.t === 'output' ? [i.code] : [])))];
     for (const c of codes) { const t = trace(c); if (!t.cut) expect(t.steps.at(-1)!.out, c).toBe(run(c).out); }
+  });
+});
+
+describe('advice on mistakes', () => {
+  // [broken code, the corrected line]
+  const fixes: [string, string][] = [
+    ['name = "Mia"\nage = 12\nprint(f{name})', 'print(f"{name}")'],
+    ['name = "Mia"\nage = 12\nprint(f{name} is {age} years old)', 'print(f"{name} is {age} years old")'],
+    ['n = 1\nprint(f"{n is good")', 'print(f"{n} is good")'],
+    ['print(f "a")', 'print(f"a")'],
+    ['print("Hi)', 'print("Hi")'], ['print(Hi")', 'print("Hi")'], ['print("Hi', 'print("Hi")'], ['print("Hi"', 'print("Hi")'],
+    ['print(“Hi”)', 'print("Hi")'], ['print(Hello world)', 'print("Hello world")'],
+    ['if 3 > 2\n    print(1)', 'if 3 > 2:'], ['x = 3\nif x = 3:\n    print(x)', 'if x == 3:'], ['if 3 > 2:\nprint(1)', '    print(1)'],
+    ['Print("a")', 'print("a")'], ['name = "Mia"\nprint(nmae)', 'print(name)'], ['print(hello)', 'print("hello")'],
+    ['a = "5"\nprint(a + 1)', 'print(int(a) + 1)'], ['age = 5\nprint("Age " + age)', 'print("Age " + str(age))'], ['n = [1]\nn.add(3)', 'n.append(3)'],
+  ];
+  it.each(fixes)('%j', (code, fix) => {
+    const a = run(code).advice!;
+    expect(a.fix).toBe(fix);
+    expect(trace(code).advice).toEqual(a);
+    const lines = code.split('\n');
+    lines[a.line - 1] = a.fix!;
+    expect(run(lines.join('\n')).kind, 'the correction works').toBeNull();
+  });
+  it('says something specific when there is no single right line', () => {
+    expect(run('n = [1, 2]\nprint(n[2])').advice!.say).toContain('positions 0 to 1');
+    expect(run('print(x)\nx = 1').advice!.say).toContain('line 2');
+    expect(run('x = 0\nprint(4 / x)').advice!.say).toContain('`x` is 0');
+  });
+  it('stays quiet when it does not know', () => { expect(run('$$').advice).toBeNull(); expect(run('print(n 3)').advice?.fix ?? '').not.toContain('"n 3"'); });
+  it('explains every broken example in the course', () => {
+    const broken = [...topics.flatMap(t => t.slips.map(s => s.wrong)), ...errorGuide.map(e => e.code), ...stops.flatMap(s => s.lesson.items.flatMap(i => (i.t === 'bug' ? [i.code] : [])))];
+    const silent = broken.filter(c => { const r = run(c); return r.kind && r.kind !== 'RecursionError' && !r.advice; });
+    expect(silent).toEqual([]);
+  });
+  it('compares outputs', () => {
+    expect(explainOutput('Mia', 'Mia is 12')).toBe('Good start. After `Mia` there should also be `is 12`.');
+    expect(explainOutput('mia', 'Mia')).toContain('capital');
+    expect(explainOutput('1\n3', '1\n2')).toBe('Line 2 of the output should be `2`, but yours is `3`.');
+    expect(explainOutput('1\n2\n3', '1\n2')).toContain('too much');
   });
 });

@@ -133,7 +133,7 @@ export function Session({ lesson }: { lesson: string | null }) {
         <div className="col" key={at}>
           {step.again && <p className="again"><Icon name="repeat" size={18} />Try this one again</p>}
           {isTask(step.item)
-            ? <Exercise ex={step.item} result={result} done={done} aid={!result && <Aid step={step} />} />
+            ? <Exercise ex={step.item} id={step.id} result={result} done={done} aid={!result && <Aid step={step} />} />
             : step.item.t === 'walk' ? <Together walk={step.item} next={next} />
             : <>
                 <h1>{step.item.title}</h1>
@@ -213,7 +213,7 @@ function Together({ walk, next }: { walk: Walk; next: () => void }) {
           return <li key={line} className={i === at && !run ? 'now' : ''}><i>{line}</i><code>{highlight(l)}</code></li>;
         }))}
       </ol>
-      {run ? <Terminal run={run} /> : (
+      {run ? <Terminal run={run} code={code} /> : (
         <aside className="aid" role="status"><Goat size={48} /><div><p><Rich>{walk.parts[at][1]}</Rich></p></div></aside>
       )}
       {run && <button className="link" onClick={() => help({ kind: 'steps', code })}>Watch it run step by step</button>}

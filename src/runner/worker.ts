@@ -1,3 +1,4 @@
+import advice from './advice.py?raw';
 import harness from './harness.py?raw';
 
 let run: (code: string, check: string | null) => string;
@@ -7,6 +8,7 @@ async function boot(base: string) {
   const { loadPyodide } = await import(/* @vite-ignore */ base + 'pyodide.mjs');
   const py = await loadPyodide({ indexURL: base });
   py.runPython(harness);
+  py.runPython(advice);
   run = py.globals.get('run_user_code');
   trace = py.globals.get('trace_user_code');
 }

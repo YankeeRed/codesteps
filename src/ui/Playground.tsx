@@ -11,12 +11,12 @@ const read = () => { try { return localStorage.getItem(KEY) ?? DEMO; } catch { r
 
 export function Playground() {
   const [code, setCode] = useState(read);
-  const [run, setRun] = useState<RunResult | null>(null);
+  const [run, setRun] = useState<{ result: RunResult; code: string } | null>(null);
   const help = useHelp();
   const [busy, setBusy] = useState(false);
   useEffect(() => { warmUp(); }, []);
   useEffect(() => { try { localStorage.setItem(KEY, code); } catch { /* storage unavailable */ } }, [code]);
-  const exec = async () => { if (busy) return; setBusy(true); setRun(await runPython(code)); setBusy(false); };
+  const exec = async () => { if (busy) return; setBusy(true); setRun({ result: await runPython(code), code }); setBusy(false); };
   return (
     <main className="page">
       <h1>Playground</h1>
@@ -28,7 +28,7 @@ export function Playground() {
         <button className="btn" disabled={busy || !code.trim()} onClick={() => help({ kind: 'steps', code })}>Step through</button>
         <button className="link" disabled={busy} onClick={() => { setCode(''); setRun(null); }}>Clear</button>
       </div>
-      {run && !busy && <Terminal run={run} />}
+      {run && !busy && <Terminal run={run.result} code={run.code} />}
     </main>
   );
 }

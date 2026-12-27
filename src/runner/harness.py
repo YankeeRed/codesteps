@@ -37,7 +37,7 @@ def _line_of(e):
 def run_user_code(code, check=None):
     """Run learner code, then optional checks in the same namespace. Returns JSON."""
     ns = {"__name__": "__main__", "input": _no_input}
-    result = {"out": "", "error": None, "kind": None, "line": None, "failed": None}
+    result = {"out": "", "error": None, "kind": None, "line": None, "failed": None, "advice": None}
     out = _Out()
     old = sys.stdout, sys.stderr
     sys.stdout = sys.stderr = out
@@ -50,7 +50,7 @@ def run_user_code(code, check=None):
             result.update(kind="Output", error="Too much output. Is there a loop that never ends?")
         except BaseException as e:
             msg = e.msg if isinstance(e, SyntaxError) else str(e)
-            result.update(kind=type(e).__name__, error=msg, line=_line_of(e))
+            result.update(kind=type(e).__name__, error=msg, line=_line_of(e), advice=advise(code, e, _line_of(e)))
         result["out"] = out.text()
         if check and not result["kind"]:
             sys.stdout = sys.stderr = _Out()
@@ -177,6 +177,8 @@ def _peek(node, frame):
     if isinstance(node, (ast.List, ast.Tuple)):
         items = [see(x) for x in node.elts]
         return _plain(items if isinstance(node, ast.List) else tuple(items))
+    if isinstance(node, ast.Dict) and None not in node.keys:
+        return _plain({see(k): see(v) for k, v in zip(node.keys, node.values)})
     if isinstance(node, ast.Subscript):
         if isinstance(node.slice, ast.Slice):
             index = slice(*[see(x) if x else None for x in (node.slice.lower, node.slice.upper, node.slice.step)])
@@ -371,7 +373,7 @@ def trace_user_code(code):
     _source = code
     count = 0
     steps = []
-    result = {"steps": steps, "error": None, "kind": None, "line": None, "cut": False}
+    result = {"steps": steps, "error": None, "kind": None, "line": None, "cut": False, "advice": None}
     out = _Out()
     nodes = {}
 
@@ -417,7 +419,7 @@ def trace_user_code(code):
         result["cut"] = True
     except BaseException as e:
         msg = e.msg if isinstance(e, SyntaxError) else str(e)
-        result.update(kind=type(e).__name__, error=msg, line=_line_of(e))
+        result.update(kind=type(e).__name__, error=msg, line=_line_of(e), advice=advise(code, e, _line_of(e)))
     finally:
         sys.stdout, sys.stderr = old
     end = [[k, _show(v)] for k, v in ns.items()
