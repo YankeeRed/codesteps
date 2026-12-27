@@ -13,6 +13,7 @@ export function Me() {
   const lv = P.level(p.xp);
   const week = Array.from({ length: 7 }, (_, i) => P.daysAgo(now, 6 - i));
   const top = Math.max(p.goal, ...week.map(d => p.days[P.dayKey(d)] ?? 0));
+  const finished = stops.filter(s => s.lesson.id in p.done).length;
   const [sure, setSure] = useState(false);
   const [version, setVersion] = useState('');
   const up = useUpdate();
@@ -26,6 +27,7 @@ export function Me() {
           <h1>Level {lv.n}</h1>
           <div className="progress"><i style={{ width: `${(lv.into / lv.size) * 100}%` }} /></div>
           <p>{lv.size - lv.into} XP to level {lv.n + 1}</p>
+          <p>{finished} of {stops.length} lessons finished</p>
         </div>
       </header>
 

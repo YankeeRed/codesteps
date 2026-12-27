@@ -146,7 +146,7 @@ p code, h1 code, .option code { background: #e1ece7; border-radius: 6px; padding
 .tally dt { font-size: 13px; line-height: 1.3; } .tally dd { font-size: 28px; font-weight: 750; color: #ffd978; }
 .veil { position: fixed; inset: 0; z-index: 9; background: #0c2f2ecc; display: grid; place-items: center; padding: 16px; }
 .dialog { width: 100%; max-width: 400px; max-height: 90vh; overflow-y: auto; background: #fff; border-radius: 24px; padding: 24px; display: grid; gap: 12px; justify-items: center; text-align: center; }
-.dialog .btn, .dialog .progress { width: 100%; } .notes { white-space: pre-line; text-align: left; width: 100%; }
+.dialog .btn, .dialog .progress { width: 100%; } .notes { white-space: pre-line; }
 
 /* Me */
 .me section { display: grid; gap: 12px; padding: 18px 0; border-top: 2px solid var(--line); justify-items: start; grid-template-columns: minmax(0, 1fr); }
