@@ -1,19 +1,29 @@
-import ast, io, json, operator, sys, traceback
+import ast, io, json, operator, random, sys, time, traceback
 
 _LIMIT = 20000
+_random = dict(vars(random))
 
 
 class _TooMuchOutput(BaseException):
     pass
 
 
+class _NeedInput(BaseException):
+    """The program asked a question that has no answer yet."""
+
+
 class _Out(io.TextIOBase):
     def __init__(self):
         self.parts = []
+        self.plain = []  # the same without what the learner typed, for checking
         self.size = 0
+        self.ask = None  # the open question; nothing after it counts
 
-    def write(self, s):
+    def write(self, s, typed=False):
+        if self.ask is not None:
+            return len(s)
         self.parts.append(s)
+        self.plain.append("\n" if typed else s)
         self.size += len(s)
         if self.size > _LIMIT:
             raise _TooMuchOutput()
@@ -23,8 +33,41 @@ class _Out(io.TextIOBase):
         return "".join(self.parts)[:_LIMIT]
 
 
-def _no_input(*_):
-    raise RuntimeError("input() is not available here. Put the value in a variable instead.")
+def _begin(out, opts):
+    """A fresh namespace. The program is replayed from the start for every new answer, so chance has to repeat too."""
+    waiting = list(opts.get("inputs") or [])
+
+    def ask(prompt=""):
+        out.write(str(prompt))
+        if not waiting:
+            if out.ask is None:
+                out.ask = str(prompt)
+            raise _NeedInput()
+        answer = str(waiting.pop(0))
+        out.write(answer + "\n", typed=True)
+        return answer
+
+    # Undo whatever an earlier run changed in the module.
+    vars(random).clear()
+    vars(random).update(_random)
+    random.seed(opts.get("seed"))
+    time.sleep = lambda s: None  # pauses would be repeated on every replay
+    ns = {"__name__": "__main__", "input": ask}
+    if opts.get("setup"):
+        exec(opts["setup"], {})
+    return ns
+
+
+def _compile(code):
+    program = compile(code, "main.py", "exec")
+    tree = ast.parse(code, "main.py")
+    bare = [n for n in ast.walk(tree) if isinstance(n, ast.ExceptHandler) and n.type is None]
+    if not bare:
+        return program
+    # A bare except must not swallow the signal that an answer is needed.
+    for n in bare:
+        n.type = ast.copy_location(ast.Name("Exception", ast.Load()), n)
+    return compile(tree, "main.py", "exec")
 
 
 def _line_of(e):
@@ -34,17 +77,17 @@ def _line_of(e):
     return lines[-1] if lines else None
 
 
-def run_user_code(code, check=None):
+def run_user_code(code, check=None, opts=None):
     """Run learner code, then optional checks in the same namespace. Returns JSON."""
-    ns = {"__name__": "__main__", "input": _no_input}
-    result = {"out": "", "error": None, "kind": None, "line": None, "failed": None, "advice": None}
+    result = {"out": "", "error": None, "kind": None, "line": None, "failed": None, "advice": None, "ask": None, "plain": ""}
     out = _Out()
+    ns = _begin(out, json.loads(opts or "{}"))
     old = sys.stdout, sys.stderr
     sys.stdout = sys.stderr = out
     try:
         try:
-            exec(compile(code, "main.py", "exec"), ns)
-        except SystemExit:
+            exec(_compile(code), ns)
+        except (SystemExit, _NeedInput):
             pass
         except _TooMuchOutput:
             result.update(kind="Output", error="Too much output. Is there a loop that never ends?")
@@ -52,12 +95,16 @@ def run_user_code(code, check=None):
             msg = e.msg if isinstance(e, SyntaxError) else str(e)
             result.update(kind=type(e).__name__, error=msg, line=_line_of(e), advice=advise(code, e, _line_of(e)))
         result["out"] = out.text()
-        if check and not result["kind"]:
+        result["plain"] = "".join(out.plain)[:_LIMIT]
+        result["ask"] = out.ask
+        if check and not result["kind"] and out.ask is None:
             sys.stdout = sys.stderr = _Out()
             try:
                 exec(compile(check, "check.py", "exec"), ns)
             except AssertionError as e:
                 result["failed"] = str(e)
+            except _NeedInput:
+                result["failed"] = "Your program asked for input again while it was being tested."
             except BaseException as e:
                 result["failed"] = f"Your code raised {type(e).__name__} when tested: {e}"
     finally:
@@ -265,8 +312,34 @@ def _say_call(call, frame):
     return f"Call {_tick(_src(f) + '()')} and let it do its work."
 
 
+def _asks(node):
+    """The input() call inside a line, if there is one."""
+    found = [n for n in ast.walk(node) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "input"]
+    return found[0] if found else None
+
+
+def _say_input(node, frame):
+    call, src = _asks(node), _src
+    try:
+        prompt = f"Show {_tick(_peek(call.args[0], frame))} and wait" if call.args else "Wait"
+    except Exception:
+        prompt = "Show the question and wait"
+    said = prompt + " for you to type an answer. "
+    if isinstance(node, ast.Assign):
+        to = _tick(" = ".join(src(t) for t in node.targets))
+        if node.value is call:
+            return said + f"Then store what you typed in {to}. It is always text."
+        outer = node.value.func.id if isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Name) else None
+        if outer in ("int", "float"):
+            return said + f"`{outer}()` turns that text into a number, which is stored in {to}."
+        return said + f"Then work out the rest of the line and store the result in {to}."
+    return said + "Then the rest of the line uses what you typed."
+
+
 def _explain(node, frame):
     src = _src
+    if isinstance(node, (ast.Assign, ast.AugAssign, ast.Expr, ast.Return)) and _asks(node):
+        return _say_input(node, frame)
     if isinstance(node, ast.Assign):
         to = _tick(" = ".join(src(t) for t in node.targets))
         try:
@@ -366,15 +439,15 @@ def _describe(nodes, line, frame):
         return "Run this line."
 
 
-def trace_user_code(code):
+def trace_user_code(code, opts=None):
     """Run code and record the state before every line. Returns JSON."""
-    ns = {"__name__": "__main__", "input": _no_input}
     global _source
     _source = code
     count = 0
     steps = []
-    result = {"steps": steps, "error": None, "kind": None, "line": None, "cut": False, "advice": None}
+    result = {"steps": steps, "error": None, "kind": None, "line": None, "cut": False, "advice": None, "ask": None}
     out = _Out()
+    ns = _begin(out, json.loads(opts or "{}"))
     nodes = {}
 
     def note(frame, line, returned=None):
@@ -406,15 +479,15 @@ def trace_user_code(code):
     old = sys.stdout, sys.stderr
     sys.stdout = sys.stderr = out
     try:
-        program = compile(code, "main.py", "exec")
+        program = _compile(code)
         nodes.update(_by_line(ast.parse(code)))
         sys.settrace(trace)
         try:
             exec(program, ns)
         finally:
             sys.settrace(None)
-    except SystemExit:
-        pass
+    except (SystemExit, _NeedInput):
+        result["ask"] = out.ask
     except (_TooManySteps, _TooMuchOutput):
         result["cut"] = True
     except BaseException as e:

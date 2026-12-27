@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { stops, tiers, units } from '../content';
+import { projectOf } from '../content/projects';
 import * as P from '../lib/progress';
 import { Goat } from './Goat';
 import { Icon } from './icons';
@@ -12,16 +13,17 @@ type Point = { x: number; y: number };
 /** Everything is measured upward from the bottom: the learner climbs. */
 const layout = (() => {
   let y = BASE;
-  const signs: number[] = [], nodes: Point[] = [], tierTop: number[] = [], tests: Point[] = [], path: Point[] = [];
+  const signs: number[] = [], nodes: Point[] = [], tierTop: number[] = [], tests: Point[] = [], builds: Point[] = [], path: Point[] = [];
   const add = () => { const n = { x: 180 + 92 * Math.sin(path.length * 1.25 + 0.6), y: y + STEP / 2 }; path.push(n); y += STEP; return n; };
   units.forEach((u, ui) => {
     signs.push(y);
     y += SIGN;
     for (const _ of u.lessons) nodes.push(add());
+    builds.push(add());
     tests.push(add());
     if (units[ui + 1]?.tier !== u.tier) { y += 60; tierTop.push(y); }
   });
-  return { signs, nodes, tests, path, tierTop, height: y + SUMMIT };
+  return { signs, nodes, tests, builds, path, tierTop, height: y + SUMMIT };
 })();
 
 const Ridge = ({ d, fill, at, h }: { d: string; fill: string; at: number; h: number }) => (
@@ -45,7 +47,7 @@ export function Trail() {
   const { p, set } = useStore();
   const here = P.currentIndex(p);
   const spot = useRef<HTMLButtonElement>(null);
-  const { signs, nodes, tests, path: way, tierTop, height } = layout;
+  const { signs, nodes, tests, builds, path: way, tierTop, height } = layout;
 
   useLayoutEffect(() => { spot.current?.scrollIntoView({ block: 'center' }); }, []);
 
@@ -73,8 +75,8 @@ export function Trail() {
       <div className="band forest" style={{ bottom: tierTop[0], height: tierTop[1] - tierTop[0] }} />
       <Ridge at={tierTop[0] - 2} h={110} fill="#5a9a4c" d="M0 100V40q90-50 190 0t210-10v70z" />
       <div className="band meadow" style={{ bottom: 0, height: tierTop[0] }} />
-      {Array.from({ length: 22 }, (_, i) => <Pine key={i} left={i % 2 ? `${84 + (i * 5) % 14}%` : `${(i * 3) % 12 - 3}%`} y={tierTop[0] + 90 + i * 72} s={0.8 + (i % 4) * 0.25} />)}
-      {Array.from({ length: 25 }, (_, i) => <Flower key={i} left={i % 2 ? `${86 + (i * 7) % 11}%` : `${2 + (i * 5) % 12}%`} y={20 + i * 66} c={['#fff', '#ff9d6b', '#ffe08a'][i % 3]} />)}
+      {Array.from({ length: 27 }, (_, i) => <Pine key={i} left={i % 2 ? `${84 + (i * 5) % 14}%` : `${(i * 3) % 12 - 3}%`} y={tierTop[0] + 90 + i * 72} s={0.8 + (i % 4) * 0.25} />)}
+      {Array.from({ length: 31 }, (_, i) => <Flower key={i} left={i % 2 ? `${86 + (i * 7) % 11}%` : `${2 + (i * 5) % 12}%`} y={20 + i * 66} c={['#fff', '#ff9d6b', '#ffe08a'][i % 3]} />)}
 
       <div className="world" style={{ height }}>
         <svg className="path" width="360" height={height} aria-hidden="true">
@@ -106,6 +108,16 @@ export function Trail() {
                   </div>
                 );
               })}
+              {(() => {
+                const plan = projectOf(u.id), n = builds[ui], ok = P.testOpen(p, u.id), mine = p.projects[plan.id];
+                return (
+                  <>
+                    <button className={`node build ${mine?.done ? 'did' : ok ? 'open' : 'shut'}`} style={{ left: n.x, bottom: n.y }} disabled={!ok}
+                      aria-label={`Project: ${plan.title}${mine?.done ? ', finished' : ok ? '' : ', locked'}`} onClick={() => go(`project-${plan.id}`)}><Icon name={ok ? 'hammer' : 'lock'} size={32} /></button>
+                    <span className={`tag ${ok ? '' : 'shut'}`} aria-hidden="true" style={{ bottom: n.y, ...(n.x < 180 ? { left: n.x + 46 } : { right: 360 - n.x + 46 }) }}>{ok ? plan.title : 'Project'}</span>
+                  </>
+                );
+              })()}
               {(() => {
                 const n = tests[ui], ok = P.testOpen(p, u.id), did = P.passed(p, u.id);
                 return (

@@ -15,7 +15,13 @@ export type Code = {
   t: 'code'; ask: string; starter: string; solution: string; out?: string; check?: string;
   /** [regular expression, message shown when the code does not match it] */
   must?: [string, string][];
+  /** First hint, for tasks other than the last one of a lesson. */
+  hint?: string;
+  /** Tried one after the other instead of a single run, with `inputs` typed in. */
+  tests?: Test[];
 };
+/** `has` must appear in the output and `not` must not. `setup` runs first, for example to fix random numbers. */
+export type Test = { inputs?: string[]; has?: string[]; not?: string[]; check?: string; setup?: string };
 export type Practice = Choice | Output | Fill | Order | Bug | Code;
 export type Item = Learn | Practice;
 export type Lesson = { id: string; title: string; items: Item[] };

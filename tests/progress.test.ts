@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import * as P from '../src/lib/progress';
 import { findPractice, practiceIds, stops, units } from '../src/content';
+import { reminderTimes } from '../src/lib/remind';
 import { newer } from '../src/lib/update';
 
 const now = new Date(2026, 2, 1, 9);
@@ -104,4 +105,30 @@ it('makes a mixed test for every unit, open once its lessons are done', () => {
 
 it('keeps progress saved by an older version', () => {
   expect(P.parse('{"v":1,"xp":50,"done":{"print":1}}')).toMatchObject({ xp: 50, done: { print: 1 }, tests: {}, cards: {}, daily: '' });
+});
+
+it('notices a mix-up after two mistakes, and forgets it after good answers', () => {
+  let p = P.addSlips(P.fresh(), 'def/3', false, false);
+  expect(P.weakSpots(p)).toEqual([]);
+  p = P.addSlips(p, 'def/x1', false, false);
+  expect(P.weakSpots(p).map(s => s.id)).toEqual(['return']);
+  for (const i of [0, 1]) p = P.addSlips(p, `def/return.${i}`, true, true);
+  expect(P.weakSpots(p)).toEqual([]);
+  expect(p.slips.return).toBe(0);
+});
+
+it('finds weak spots in a save from before they existed, once', () => {
+  const p = P.parse('{"v":1,"missed":["def/3","def/x1"]}');
+  expect(P.weakSpots(p).map(s => s.id)).toEqual(['return']);
+  expect(P.parse(JSON.stringify(p)).slips).toEqual(p.slips);
+});
+
+it('plans reminders for two weeks, leaving out days with practice', () => {
+  const days = { '2026-03-01': 10 };
+  const t = reminderTimes('18:30', days, now);
+  expect(t).toHaveLength(14);
+  expect(t[0]).toEqual(new Date(2026, 2, 2, 18, 30));
+  expect(reminderTimes('18:30', {}, now)[0]).toEqual(new Date(2026, 2, 1, 18, 30));
+  expect(reminderTimes('08:00', {}, now)[0]).toEqual(new Date(2026, 2, 2, 8, 0));
+  expect(reminderTimes('', {}, now)).toEqual([]);
 });

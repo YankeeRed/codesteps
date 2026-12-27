@@ -1,8 +1,8 @@
 import advice from './advice.py?raw';
 import harness from './harness.py?raw';
 
-let run: (code: string, check: string | null) => string;
-let trace: (code: string) => string;
+let run: (code: string, check: string | null, opts: string) => string;
+let trace: (code: string, opts: string) => string;
 
 async function boot(base: string) {
   const { loadPyodide } = await import(/* @vite-ignore */ base + 'pyodide.mjs');
@@ -20,7 +20,7 @@ self.onmessage = async (e: MessageEvent) => {
       await boot(m.base);
       postMessage({ ready: true });
     } else {
-      postMessage({ id: m.id, result: JSON.parse(m.trace ? trace(m.code) : run(m.code, m.check ?? null)) });
+      postMessage({ id: m.id, result: JSON.parse(m.trace ? trace(m.code, m.opts) : run(m.code, m.check ?? null, m.opts)) });
     }
   } catch (err) {
     postMessage({ id: m.id, crash: String(err) });

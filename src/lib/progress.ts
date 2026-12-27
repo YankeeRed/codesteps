@@ -1,4 +1,5 @@
 import { findPractice, practiceIds, stops, units } from '../content';
+import { skills, skillsFor } from '../content/skills';
 
 export const MAX_HEARTS = 5;
 export const HEART_MS = 20 * 60 * 1000;
@@ -27,13 +28,21 @@ export type Progress = {
   cards: Record<string, Card>;
   /** The last day the daily review was finished. */
   daily: string;
+  /** Skill id → how much trouble it gives. A weak spot from WEAK upward. */
+  slips: Record<string, number>;
+  /** Project id → the part reached, the program so far, and whether it was ever finished. */
+  projects: Record<string, { part: number; code: string; done: boolean }>;
+  /** Time of the daily reminder as HH:MM, or empty for none. */
+  remind: string;
+  /** The newest entry of news.json that was shown. */
+  news: string;
 };
 
 /** `box` goes up with each right answer on or after the due day, and back to 0 after a mistake. */
 export type Card = { box: number; due: string };
 
 export const fresh = (): Progress => ({
-  v: 1, started: false, goal: 30, sound: true, xp: 0, days: {}, done: {}, opened: [], hearts: MAX_HEARTS, heartsAt: 0, missed: [], tests: {}, cards: {}, daily: '',
+  v: 1, started: false, goal: 30, sound: true, xp: 0, days: {}, done: {}, opened: [], hearts: MAX_HEARTS, heartsAt: 0, missed: [], tests: {}, cards: {}, daily: '', slips: {}, projects: {}, remind: '', news: '',
 });
 
 const KEY = 'codesteps';
@@ -46,6 +55,8 @@ export function parse(raw: string | null): Progress {
     // Lessons can change between versions, so drop reviews that no longer exist.
     merged.missed = merged.missed.filter(id => findPractice(id));
     merged.cards = Object.fromEntries(Object.entries(merged.cards).filter(([id]) => findPractice(id)));
+    // Saves from before weak spots existed: start from the mistakes that are still open.
+    if (!p.slips) for (const id of merged.missed) merged.slips = addSlips(merged, id, false, false).slips;
     return merged;
   } catch {
     return fresh();
@@ -158,3 +169,15 @@ export function testIds(unitId: string, rand = Math.random): string[] {
 
 export const testOpen = (p: Progress, unitId: string) => units.find(u => u.id === unitId)!.lessons.every(l => l.id in p.done);
 export const passed = (p: Progress, unitId: string) => (p.tests[unitId] ?? 0) >= TEST_PASS;
+
+export const WEAK = 2;
+
+/** A mistake counts 1 and a right answer takes back a half, or a whole one while working on the weak spot itself. */
+export function addSlips(p: Progress, exerciseId: string, ok: boolean, drill: boolean): Progress {
+  const slips = { ...p.slips };
+  for (const s of skillsFor(exerciseId)) slips[s.id] = Math.max(0, Math.min(5, (slips[s.id] ?? 0) + (ok ? (drill ? -1 : -0.5) : 1)));
+  return { ...p, slips };
+}
+
+/** What the learner keeps mixing up, worst first. */
+export const weakSpots = (p: Progress) => skills.filter(s => (p.slips[s.id] ?? 0) >= WEAK).sort((a, b) => p.slips[b.id] - p.slips[a.id]);

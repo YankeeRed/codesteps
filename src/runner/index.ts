@@ -26,7 +26,7 @@ export function stop() {
 type Problem = { kind: string; error: string; line: null };
 const problem = (kind: string, error: string): Problem => ({ kind, error, line: null });
 
-async function once<T>(message: { code: string; check?: string; trace?: boolean }): Promise<T | Problem> {
+async function once<T>(message: { code: string; check?: string; opts: string; trace?: boolean }): Promise<T | Problem> {
   const { worker, ready } = warmUp();
   try {
     await ready;
@@ -54,9 +54,14 @@ function enqueue<T>(message: Parameters<typeof once>[0]): Promise<T | Problem> {
   return next;
 }
 
-export const runPython = async (code: string, check?: string): Promise<RunResult> =>
-  ({ out: '', failed: null, advice: null, ...(await enqueue<RunResult>({ code, check })) });
+/** `inputs` answers the program's questions in order. The same `seed` makes random numbers repeat. `setup` runs first. */
+export type RunOptions = { inputs?: string[]; seed?: number; setup?: string };
+
+export const runPython = async (code: string, check?: string, opts: RunOptions = {}): Promise<RunResult> => {
+  const r = { out: '', failed: null, advice: null, ask: null, ...(await enqueue<RunResult>({ code, check, opts: JSON.stringify(opts) })) };
+  return { ...r, plain: 'plain' in r ? r.plain as string : r.out };
+};
 
 /** Records the state before every line, for stepping through. */
-export const tracePython = async (code: string): Promise<Trace> =>
-  ({ steps: [], cut: false, advice: null, ...(await enqueue<Trace>({ code, trace: true })) });
+export const tracePython = async (code: string, opts: RunOptions = {}): Promise<Trace> =>
+  ({ steps: [], cut: false, advice: null, ask: null, ...(await enqueue<Trace>({ code, opts: JSON.stringify(opts), trace: true })) });

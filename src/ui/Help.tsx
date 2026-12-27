@@ -7,6 +7,8 @@ import { rightCode } from '../lib/why';
 import { whyNot } from '../content/whynot';
 import { tracePython } from '../runner';
 import { AdviceBox } from './Advice';
+import { Reply } from './Console';
+import { News } from './News';
 import { Goat } from './Goat';
 import { Icon } from './icons';
 import { HelpContext, useHelp, type HelpView } from './store';
@@ -18,6 +20,7 @@ const titleOf = (id: string) => stops.find(s => s.lesson.id === id)!.lesson.titl
 
 /** From a nudge to the full explanation. */
 function hintsFor(ex: Practice, id: string, topic: Topic): string[] {
+  if (ex.t === 'code' && ex.hint) return [ex.hint, `One way to begin: \`${ex.solution.trim().split('\n').find(l => !ex.starter.includes(l.trim()))?.trim() ?? ''}\``];
   switch (ex.t) {
     case 'choice': return [`It is not this one: ${ex.options.at(-1)}. ${whyNot[id][1]}`, ex.why];
     case 'output': {
@@ -39,8 +42,8 @@ export function HelpProvider({ children }: { children: ReactNode }) {
   return (
     <HelpContext.Provider value={open}>
       {children}
-      {view && <Sheet key={JSON.stringify(view)} tall={view.kind === 'steps'} title={view.kind === 'steps' ? 'Step through the code' : view.kind === 'hints' ? 'Help' : view.kind === 'why' ? (view.mine === undefined ? 'About this question' : 'What went wrong') : titleOf(topicOf(view.id).id)} close={() => open(null)}>
-        {view.kind === 'steps' ? <Steps code={view.code} hint={view.ex && view.id ? () => open({ kind: 'hints', ex: view.ex!, id: view.id! }) : undefined} close={() => open(null)} /> : view.kind === 'hints' ? <Hints ex={view.ex} id={view.id} /> : view.kind === 'why' ? <><Why ex={view.ex} id={view.id} mine={view.mine} /><WholeLesson id={view.id} /></> : <TopicView topic={topicOf(view.id)} />}
+      {view && <Sheet key={JSON.stringify(view)} tall={view.kind === 'steps'} title={view.kind === 'news' ? 'What’s new' : view.kind === 'steps' ? 'Step through the code' : view.kind === 'hints' ? 'Help' : view.kind === 'why' ? (view.mine === undefined ? 'About this question' : 'What went wrong') : titleOf(topicOf(view.id).id)} close={() => open(null)}>
+        {view.kind === 'news' ? <News /> : view.kind === 'steps' ? <Steps code={view.code} first={view.inputs} seed={view.seed} hint={view.ex && view.id ? () => open({ kind: 'hints', ex: view.ex!, id: view.id! }) : undefined} close={() => open(null)} /> : view.kind === 'hints' ? <Hints ex={view.ex} id={view.id} /> : view.kind === 'why' ? <><Why ex={view.ex} id={view.id} mine={view.mine} /><WholeLesson id={view.id} /></> : <TopicView topic={topicOf(view.id)} />}
       </Sheet>}
     </HelpContext.Provider>
   );
@@ -83,7 +86,7 @@ const seen = new Map<string, number>();
 function Hints({ ex, id }: { ex: Practice; id: string }) {
   const topic = topicOf(id), hints = hintsFor(ex, id, topic);
   const help = useHelp(), code = ex.t === 'output' || ex.t === 'choice' ? rightCode(ex) : undefined;
-  const [n, setN] = useState(seen.get(id) ?? (ex.t === 'code' ? 2 : 1)); // a coding task already shows its first hint
+  const [n, setN] = useState(seen.get(id) ?? (ex.t === 'code' ? (ex.hint ? 1 : 2) : 1)); // a coding task already shows its first hint
   useEffect(() => { seen.set(id, n); }, [id, n]);
   return (
     <>
@@ -115,19 +118,23 @@ export function TopicView({ topic }: { topic: Topic }) {
   );
 }
 
-export function Steps({ code, close, hint }: { code: string; close: () => void; hint?: () => void }) {
+export function Steps({ code, close, hint, first = [], seed = 1 }: { first?: string[]; seed?: number; code: string; close: () => void; hint?: () => void }) {
   const [trace, setTrace] = useState<Trace | null>(null);
   const [at, setAt] = useState(0);
+  const [inputs, setInputs] = useState(first);
   const now = useRef<HTMLLIElement>(null);
   useEffect(() => {
     let live = true;
-    void tracePython(code).then(t => { if (live) setTrace(t); });
+    void tracePython(code, { inputs, seed }).then(t => { if (live) setTrace(t); });
     return () => { live = false; };
-  }, [code]);
+  }, [code, inputs, seed]);
   useEffect(() => { now.current?.scrollIntoView({ block: 'nearest' }); }, [at, trace]);
 
   if (!trace) return <p role="status">Running the code… The first run takes a few seconds.</p>;
-  const { steps } = trace, step = steps[at], prev = steps[at - 1], last = at >= steps.length - 1;
+  const { steps } = trace;
+  // While the program waits for an answer, its last step is the question.
+  if (trace.ask !== null) steps.splice(steps.findLastIndex(s => s.line !== null) + 1);
+  const step = steps[at], prev = steps[at - 1], last = at >= steps.length - 1;
   const line = step?.line ?? (last ? trace.line : null);
   const before = new Map(prev?.vars), sameCall = prev?.calls.join() === step?.calls.join();
   const fn = step?.calls.at(-1), named = fn && fn[0] !== '<' ? fn : undefined;
@@ -144,7 +151,8 @@ export function Steps({ code, close, hint }: { code: string; close: () => void; 
         <ol className="listing">{code.trimEnd().split('\n').map((l, i) => (
           <li key={i} ref={line === i + 1 ? now : undefined} className={line === i + 1 ? (step?.line === null ? 'bad' : 'now') : ''}><i>{i + 1}</i><code>{highlight(l)}</code></li>
         ))}</ol>
-        {last && trace.kind ? <AdviceBox run={trace} code={code} /> : <aside className="aid" role="status"><Goat size={48} mood={last ? 'cheer' : 'happy'} /><div><b>{heading}</b><p><Rich>{say}</Rich></p></div></aside>}
+        {last && trace.kind ? <AdviceBox run={trace} code={code} /> : <aside className="aid" role="status"><Goat size={48} mood={last && trace.ask === null ? 'cheer' : 'happy'} /><div><b>{heading}</b><p><Rich>{say}</Rich></p></div></aside>}
+        {last && trace.ask !== null && <Reply key={inputs.length} ask={trace.ask} busy={false} send={t => setInputs([...inputs, t])} />}
         {hint && <button className="btn" onClick={hint}>Give me a hint for this task</button>}
         {(out || !trace.kind || !last) && <div className="terminal"><b>Output so far</b><pre tabIndex={0}>{out ? <>{out.slice(0, seenOut)}<mark>{out.slice(seenOut)}</mark></> : '(nothing printed yet)'}</pre></div>}
         {steps.some(s => s.vars.length) && (
@@ -162,7 +170,7 @@ export function Steps({ code, close, hint }: { code: string; close: () => void; 
         <label htmlFor="step">Step {steps.length ? at + 1 : 0} of {steps.length}
           <input id="step" hidden={steps.length < 2} type="range" min={0} max={Math.max(0, steps.length - 1)} value={at} onChange={e => setAt(Number(e.target.value))} /></label>
         <button className="btn" disabled={at === 0} onClick={() => setAt(at - 1)}>Back</button>
-        <button className="btn go" onClick={() => (last ? close() : setAt(at + 1))}>{last ? 'Done' : 'Next step'}</button>
+        <button className="btn go" disabled={last && trace.ask !== null} onClick={() => (last ? close() : setAt(at + 1))}>{last ? 'Done' : 'Next step'}</button>
       </footer>
     </>
   );

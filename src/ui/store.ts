@@ -10,6 +10,6 @@ export const go = (hash: string) => { location.hash = hash; };
 export const goHome = () => { location.replace('#trail'); };
 
 /** What the help sheet shows. Ids are exercise or lesson ids. */
-export type HelpView = { kind: 'steps'; code: string; ex?: Practice; id?: string } | { kind: 'topic'; id: string } | { kind: 'why'; ex: Practice; id: string; mine?: string } | { kind: 'hints'; ex: Practice; id: string };
+export type HelpView = { kind: 'news' } | { kind: 'steps'; code: string; inputs?: string[]; seed?: number; ex?: Practice; id?: string } | { kind: 'topic'; id: string } | { kind: 'why'; ex: Practice; id: string; mine?: string } | { kind: 'hints'; ex: Practice; id: string };
 export const HelpContext = createContext<(v: HelpView) => void>(null!);
 export const useHelp = () => useContext(HelpContext);

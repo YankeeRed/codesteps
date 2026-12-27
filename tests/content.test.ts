@@ -2,23 +2,27 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadPyodide } from 'pyodide';
-import { findPractice, practiceIds, isPractice, stops, units } from '../src/content';
+import { findPractice, practiceIds, extraOf, isPractice, stops, units } from '../src/content';
 import { extra } from '../src/content/extra';
+import { asTask, projects } from '../src/content/projects';
+import { freshIds, skills } from '../src/content/skills';
+import type { Practice } from '../src/content/types';
 import { printedBy } from '../src/lib/why';
 import { walks } from '../src/content/walks';
 import { errorGuide, topics } from '../src/content/guide';
-import { explainError, explainOutput, fillCode, gradeCode, sameOutput, type RunResult, type Trace } from '../src/lib/grade';
+import { explainError, explainOutput, fillCode, gradeCode, sameOutput, testCode, type RunResult, type Trace } from '../src/lib/grade';
 
-let run: (code: string, check?: string) => RunResult;
-let trace: (code: string) => Trace;
+type Opts = { inputs?: string[]; seed?: number; setup?: string };
+let run: (code: string, check?: string, opts?: Opts) => RunResult;
+let trace: (code: string, opts?: Opts) => Trace;
 beforeAll(async () => {
   const py = await loadPyodide();
   py.runPython(readFileSync('src/runner/harness.py', 'utf8'));
   py.runPython(readFileSync('src/runner/advice.py', 'utf8'));
   const fn = py.globals.get('run_user_code');
   const tr = py.globals.get('trace_user_code');
-  trace = code => JSON.parse(tr(code));
-  run = (code, check) => JSON.parse(fn(code, check ?? null));
+  trace = (code, opts = {}) => JSON.parse(tr(code, JSON.stringify(opts)));
+  run = (code, check, opts = {}) => JSON.parse(fn(code, check ?? null, JSON.stringify(opts)));
 }, 60000);
 
 const permutations = <T,>(xs: T[], n = xs.length): T[][] =>
@@ -30,6 +34,42 @@ const prints = (code: string, out: string) => {
   return !r.kind && sameOutput(r.out, out);
 };
 
+/** Whether an exercise is right: real output, one single answer, and a task that needs work. */
+function verify(ex: Practice) {
+  switch (ex.t) {
+      case 'choice':
+        expect(new Set(ex.options).size).toBe(ex.options.length);
+        break;
+      case 'output':
+        expect(run(ex.code)).toMatchObject({ kind: null });
+        expect(run(ex.code).out.trimEnd()).toBe(ex.answer);
+        break;
+      case 'fill': {
+        expect(ex.code.match(/___/g)?.length).toBe(ex.blanks.length);
+        const right = fillCode(ex.code, ex.blanks);
+        const bank = [...ex.blanks, ...ex.extra];
+        const passing = permutations(bank, ex.blanks.length).map(p => fillCode(ex.code, p)).filter(c => prints(c, ex.out));
+        expect([...new Set(passing)]).toEqual([right]);
+        break;
+      }
+      case 'order': {
+        const passing = permutations(ex.lines).map(p => p.join('\n')).filter(c => prints(c, ex.out));
+        expect(passing).toEqual([ex.lines.join('\n')]);
+        break;
+      }
+      case 'bug': {
+        expect(prints(ex.code, ex.out), 'broken version should not work').toBe(false);
+        const lines = ex.code.split('\n');
+        lines[ex.line] = ex.fix;
+        expect(run(lines.join('\n')).out.trimEnd()).toBe(ex.out);
+        break;
+      }
+      case 'code':
+        expect(gradeCode(ex, ex.solution, run(ex.solution, ex.check))).toBeNull();
+        expect(gradeCode(ex, ex.starter, run(ex.starter, ex.check)), 'starter should not pass').not.toBeNull();
+    }
+}
+
 it('has unique ids', () => {
   const ids = [...units.map(u => u.id), ...stops.map(s => s.lesson.id)];
   expect(new Set(ids).size).toBe(ids.length);
@@ -39,7 +79,7 @@ for (const { lesson } of stops) {
   describe(lesson.id, () => {
     it('ends with writing real code', () => expect(lesson.items.at(-1)!.t).toBe('code'));
     it('has extra practice', () => expect(extra[lesson.id].length).toBeGreaterThanOrEqual(4));
-    [...lesson.items, ...extra[lesson.id]].forEach((ex, i) => {
+    [...lesson.items, ...extraOf(lesson.id)].forEach((ex, i) => {
       it(`${i} ${ex.t}`, () => {
         if (!isPractice(ex)) {
           if (ex.code) {
@@ -48,38 +88,7 @@ for (const { lesson } of stops) {
           }
           return;
         }
-        switch (ex.t) {
-          case 'choice':
-            expect(new Set(ex.options).size).toBe(ex.options.length);
-            break;
-          case 'output':
-            expect(run(ex.code)).toMatchObject({ kind: null });
-            expect(run(ex.code).out.trimEnd()).toBe(ex.answer);
-            break;
-          case 'fill': {
-            expect(ex.code.match(/___/g)?.length).toBe(ex.blanks.length);
-            const right = fillCode(ex.code, ex.blanks);
-            const bank = [...ex.blanks, ...ex.extra];
-            const passing = permutations(bank, ex.blanks.length).map(p => fillCode(ex.code, p)).filter(c => prints(c, ex.out));
-            expect([...new Set(passing)]).toEqual([right]);
-            break;
-          }
-          case 'order': {
-            const passing = permutations(ex.lines).map(p => p.join('\n')).filter(c => prints(c, ex.out));
-            expect(passing).toEqual([ex.lines.join('\n')]);
-            break;
-          }
-          case 'bug': {
-            expect(prints(ex.code, ex.out), 'broken version should not work').toBe(false);
-            const lines = ex.code.split('\n');
-            lines[ex.line] = ex.fix;
-            expect(run(lines.join('\n')).out.trimEnd()).toBe(ex.out);
-            break;
-          }
-          case 'code':
-            expect(gradeCode(ex, ex.solution, run(ex.solution, ex.check))).toBeNull();
-            expect(gradeCode(ex, ex.starter, run(ex.starter, ex.check)), 'starter should not pass').not.toBeNull();
-        }
+        verify(ex);
       });
     });
   });
@@ -230,5 +239,54 @@ describe('advice on mistakes', () => {
     expect(explainOutput('mia', 'Mia')).toContain('capital');
     expect(explainOutput('1\n3', '1\n2')).toBe('Line 2 of the output should be `2`, but yours is `3`.');
     expect(explainOutput('1\n2\n3', '1\n2')).toContain('too much');
+  });
+});
+
+describe('programs that ask questions', () => {
+  it('stops at a question without an answer, and goes on once there is one', () => {
+    const code = 'n = int(input("A? "))\nm = int(input("B? "))\nprint(n + m)';
+    expect(run(code)).toMatchObject({ ask: 'A? ', out: 'A? ', kind: null });
+    expect(run(code, undefined, { inputs: ['2'] })).toMatchObject({ ask: 'B? ', out: 'A? 2\nB? ' });
+    expect(run(code, undefined, { inputs: ['2', '3'] })).toMatchObject({ ask: null, out: 'A? 2\nB? 3\n5\n', plain: 'A? \nB? \n5\n' });
+    expect(run(code, undefined, { inputs: ['x'] })).toMatchObject({ kind: 'ValueError', line: 1 });
+  });
+  it('is not confused by a bare except or finally', () => {
+    const code = 'while True:\n    try:\n        n = int(input("N? "))\n        break\n    except:\n        print("again")\n    finally:\n        print("-")\nprint(n)';
+    expect(run(code)).toMatchObject({ ask: 'N? ', out: 'N? ' });
+    expect(run(code, undefined, { inputs: ['x', '4'] }).out).toBe('N? x\nagain\n-\nN? 4\n-\n4\n');
+  });
+  it('repeats the same random numbers for the same seed, and forgets a fixed one', () => {
+    const code = 'import random\nprint([random.randint(1, 1000) for _ in range(5)])';
+    expect(run(code, undefined, { seed: 7 }).out).toBe(run(code, undefined, { seed: 7 }).out);
+    expect(run(code, undefined, { seed: 7 }).out).not.toBe(run(code, undefined, { seed: 8 }).out);
+    expect(run('import random\nprint(random.randint(1, 9))', undefined, { setup: 'import random\nrandom.randint = lambda a, b: 77' }).out).toBe('77\n');
+    expect(run('import random\nprint(random.randint(1, 9))').out).not.toBe('77\n');
+  });
+  it('can be stepped through, in plain words', () => {
+    const t = trace('n = int(input("Age? "))\nprint(n + 1)', { inputs: ['8'] });
+    expect(t.steps[0].say).toBe('Show `Age? ` and wait for you to type an answer. `int()` turns that text into a number, which is stored in `n`.');
+    expect(t.steps.at(-1)!.out).toBe('Age? 8\n9\n');
+    expect(trace('n = input("Age? ")').ask).toBe('Age? ');
+  });
+});
+
+describe('projects', () => {
+  const grade = async (ex: Parameters<typeof testCode>[0], code: string) => (await testCode(ex, code, async (c, k, o) => run(c, k, o))).problem;
+  it('has one for every unit', () => expect(projects.map(p => p.unit)).toEqual(units.map(u => u.id)));
+  for (const p of projects) for (const [i, part] of p.parts.entries()) {
+    it(`${p.id} ${i + 1}`, async () => {
+      expect(await grade(asTask(part), part.solution)).toBeNull();
+      expect(await grade(asTask(part), i ? p.parts[i - 1].solution : p.start), 'the part before must not be enough').not.toBeNull();
+    });
+  }
+});
+
+describe('weak spots', () => {
+  for (const s of skills) it(s.id, () => {
+    expect(stops.some(x => x.lesson.id === s.lesson)).toBe(true);
+    for (const id of s.ids) expect(findPractice(id), id).toBeTruthy();
+    for (const id of freshIds(s)) expect(findPractice(id), id).toBeTruthy();
+    expect(run(s.code).kind).toBeNull();
+    s.fresh.forEach(verify);
   });
 });

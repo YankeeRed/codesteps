@@ -1,0 +1,55 @@
+[
+  {
+    "id": "projects",
+    "version": "0.1.10",
+    "title": "Build your own programs",
+    "new": [
+      ["Projects", "Every unit now ends with a program you build yourself, step by step: a greeting machine, tip calculator, quiz, number guessing game, to-do list, temperature converter, text analyser, virtual pet and maze solver. Bit tests each step. Your program is saved, and you can keep changing it. Find them on the trail and in the Playground."],
+      ["Programs that ask questions", "input() now works. Your program stops, waits for you to type an answer and then goes on. It works in projects, coding tasks, the Playground and when stepping through code."],
+      ["54 short writing tasks", "Every lesson has two more tasks where you write the code yourself, starting with a single line. Each has its own hint, and none costs a heart."],
+      ["Weak spots", "The app notices when you keep mixing up the same thing, out of 17 common mix-ups. It then explains the idea in a new way and gives you fresh questions about it. Look on the trail or under Me."],
+      ["Daily reminder", "Pick a time under Me and your phone reminds you to practise. It stays quiet on days you have already practised. It is off until you turn it on."],
+      ["What's new", "You are reading it. It opens after an update, and you can always find it under Me."]
+    ],
+    "better": [
+      ["Hints for each task", "Coding tasks now have hints written for that exact task."],
+      ["Clearer checks", "When a program is tested with several answers, Bit tells you what was typed in and what should have appeared."],
+      ["Update window", "It now lists everything in the update before you install it."]
+    ],
+    "fixed": [
+      ["input() in your own code", "It used to stop with an error saying that it was not available."],
+      ["Changed random numbers", "If a program changed Python's random tools, the change stayed until the app was closed. Every run now starts clean."]
+    ]
+  },
+  {
+    "id": "explain-answers",
+    "version": "0.1.9",
+    "title": "Wrong answers explained",
+    "new": [
+      ["Show me what went wrong", "After a wrong answer you see your answer, the right one, why yours is wrong, and what each line of the code does."],
+      ["See why", "Test results list every question you missed, each with its explanation."]
+    ],
+    "better": [["Hints about your question", "The ? button starts with a small nudge about the question on screen and ends with the full explanation."]],
+    "fixed": [["Help pages did not scroll", "Long pages ran off the bottom of the screen."]]
+  },
+  {
+    "id": "tests",
+    "version": "0.1.8",
+    "title": "More practice and tests",
+    "new": [
+      ["108 practice questions", "Four more in every lesson."],
+      ["Unit tests", "Ten mixed questions at the end of each unit."],
+      ["Daily review", "Brings older questions back at growing intervals, starting with the ones you got wrong."]
+    ],
+    "better": [],
+    "fixed": []
+  },
+  {
+    "id": "advice",
+    "version": "0.1.7",
+    "title": "Mistakes in code explained",
+    "new": [["Let's fix this line", "When your code has an error, Bit explains it in plain words and shows a corrected line if there is one."]],
+    "better": [["Closer comparisons", "If the output is wrong, you are told exactly where it differs."]],
+    "fixed": [["Misleading error messages", "Python's guess about a missing comma no longer hides the real mistake."]]
+  }
+]

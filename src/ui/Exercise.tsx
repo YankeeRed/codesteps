@@ -1,8 +1,9 @@
 import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Bug, Choice, Code, Fill, Order, Output, Practice } from '../content/types';
-import { fillCode, gradeCode, sameOutput, type RunResult } from '../lib/grade';
+import { fillCode, sameOutput, testCode, type RunResult } from '../lib/grade';
 import { runPython, warmUp } from '../runner';
 import { AdviceBox } from './Advice';
+import { Console, useProgram } from './Console';
 import { Icon } from './icons';
 import { useHelp } from './store';
 import { CodeBlock, Rich, highlight } from './text';
@@ -144,22 +145,20 @@ export const Terminal = ({ run, code }: { run: RunResult; code: string }) => (
 function CodeEx({ ex, exam, id, result, done, aid }: Props<Code>) {
   const help = useHelp();
   const [code, setCode] = useState(ex.starter);
-  const [run, setRun] = useState<{ result: RunResult; code: string } | null>(null);
+  const { ran: run, busy, setRan: setRun, setBusy, start, answer } = useProgram();
   const [tip, setTip] = useState<string | null>(null);
   const [fails, setFails] = useState(0);
-  const [busy, setBusy] = useState(false);
   const [shown, setShown] = useState(false);
   useEffect(() => { warmUp(); }, []);
 
   const exec = async (check: boolean) => {
     if (busy || result) return;
-    setBusy(true);
     setTip(null);
-    const r = await runPython(code, check ? ex.check : undefined);
-    setRun({ result: r, code });
+    if (!check) { await start(code); return; }
+    setBusy(true);
+    const { run: r, problem } = await testCode(ex, code, runPython);
+    setRun({ result: r, code, inputs: [], seed: 0 });
     setBusy(false);
-    if (!check) return;
-    const problem = gradeCode(ex, code, r);
     if (problem) {
       setFails(f => f + 1);
       if (exam && fails === 2) return done({ ok: false, answer: ex.solution, mine: code, why: 'That was the third try. This is one way to solve it.' });
@@ -176,10 +175,10 @@ function CodeEx({ ex, exam, id, result, done, aid }: Props<Code>) {
       <Suspense fallback={<div className="editor loading">Opening the editor…</div>}>
         <Editor value={code} onChange={setCode} onRun={() => exec(false)} label="Your Python code" />
       </Suspense>
-      {busy && <p className="aim" role="status">Running… The first run takes a few seconds.</p>}
+      {busy && !run?.inputs.length && <p className="aim" role="status">Running… The first run takes a few seconds.</p>}
       {tip && <p className="tip" role="status"><Rich>{tip}</Rich></p>}
-      {!busy && run && <Terminal run={run.result} code={run.code} />}
-      {!busy && run && !(exam && !result) && <div className="more"><button className="link" onClick={() => help({ kind: 'steps', code, ex, id })}>Step through my code</button>{!result && <button className="link" onClick={() => help({ kind: 'hints', ex, id })}>Give me a hint</button>}</div>}
+      {run && (!busy || run.inputs.length > 0) && <Console ran={run} busy={busy} answer={t => void answer(t)} />}
+      {!busy && run && !(exam && !result) && <div className="more"><button className="link" onClick={() => help({ kind: 'steps', code, ex, id, inputs: run.inputs, seed: run.seed })}>Step through my code</button>{!result && <button className="link" onClick={() => help({ kind: 'hints', ex, id })}>Give me a hint</button>}</div>}
       {tip && ex.out !== undefined && <div className="terminal want"><b>Expected</b><pre tabIndex={0}>{ex.out}</pre></div>}
       {!exam && fails >= 2 && !shown && !result && <button className="link" onClick={() => { setShown(true); setCode(ex.solution); setTip(null); setRun(null); }}>Show me the answer</button>}
       {!result && (

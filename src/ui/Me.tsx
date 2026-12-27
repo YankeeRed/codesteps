@@ -5,7 +5,8 @@ import { play, setSound } from '../lib/sound';
 import { appVersion, isAndroid } from '../lib/update';
 import { Goat } from './Goat';
 import { Icon } from './icons';
-import { go, useStore } from './store';
+import { go, useHelp, useStore } from './store';
+import { allowReminders, canRemind } from '../lib/remind';
 import { useUpdate } from './Updates';
 
 export function Me() {
@@ -16,6 +17,13 @@ export function Me() {
   const top = Math.max(p.goal, ...week.map(d => p.days[P.dayKey(d)] ?? 0));
   const finished = stops.filter(s => s.lesson.id in p.done).length;
   const tests = units.filter(u => P.passed(p, u.id)).length;
+  const help = useHelp(), weak = P.weakSpots(p).slice(0, 3);
+  const [blocked, setBlocked] = useState(false);
+  const remind = async (at: string) => {
+    setBlocked(false);
+    if (at && canRemind && !(await allowReminders())) return setBlocked(true);
+    set(q => ({ ...q, remind: at }));
+  };
   const [sure, setSure] = useState(false);
   const [version, setVersion] = useState('');
   const up = useUpdate();
@@ -57,12 +65,23 @@ export function Me() {
         <p>{P.dailyReady(p, now) ? 'Your daily review is ready. It brings back older questions, starting with the ones you got wrong.'
           : p.daily === P.dayKey(now) ? 'Daily review done. The next one comes tomorrow.' : finished ? 'You are up to date. The next daily review comes when questions are due again.' : 'Finish your first lesson to unlock the daily review.'}</p>
         {P.dailyReady(p, now) && <button className="btn go" onClick={() => go('daily')}>Start the daily review</button>}
+        {weak.length > 0 && <><h3>Weak spots</h3><p>You mixed these up more than once. A new explanation and fresh questions will help.</p>
+          {weak.map(s => <button key={s.id} className="btn" onClick={() => go(`weak-${s.id}`)}><Icon name="bolt" size={18} />{s.title}</button>)}</>}
         <button className="btn" onClick={() => go('review')}><Icon name="repeat" size={18} />{p.missed.length ? `Review ${p.missed.length} ${p.missed.length === 1 ? 'mistake' : 'mistakes'}` : 'Practise past lessons'}</button>
       </section>
 
       <section>
         <h2>Daily goal</h2>
         <div className="seg">{P.GOALS.map(g => <button key={g} aria-pressed={p.goal === g} onClick={() => set(q => ({ ...q, goal: g }))}>{g} XP</button>)}</div>
+      </section>
+
+      <section>
+        <h2 id="remind">Daily reminder</h2>
+        <div className="seg two" role="group" aria-labelledby="remind">{[true, false].map(v => (
+          <button key={String(v)} aria-pressed={!!p.remind === v} disabled={!canRemind} onClick={() => void remind(v ? p.remind || '18:30' : '')}>{v ? 'On' : 'Off'}</button>
+        ))}</div>
+        {p.remind && <label className="time" htmlFor="time">Remind me around<input id="time" type="time" value={p.remind} onChange={e => { if (e.target.value) void remind(e.target.value); }} /></label>}
+        <p>{blocked ? 'Notifications are blocked. Allow them for CodeSteps in the Android settings, then try again.' : !canRemind ? 'Reminders work in the Android app.' : p.remind ? 'Android may deliver it a little late to save battery. No reminder on days you already practised.' : 'A short nudge at a time you choose.'}</p>
       </section>
 
       <section>
@@ -75,6 +94,7 @@ export function Me() {
       <section>
         <h2>App</h2>
         <p>Version {version}</p>
+        <button className="btn" onClick={() => help({ kind: 'news' })}>What’s new</button>
         {isAndroid && <><button className="btn" disabled={up.busy} onClick={() => up.check(true)}>Check for updates</button>{up.note && <p role="status">{up.note}</p>}</>}
         {sure
           ? <div className="sure"><p>This erases your XP, streak and finished lessons on this phone.</p><button className="btn bad" onClick={() => { set(() => P.fresh()); go('trail'); }}>Erase everything</button><button className="link" onClick={() => setSure(false)}>Cancel</button></div>

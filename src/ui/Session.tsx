@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { findPractice, isPractice, practiceIds, stops, units } from '../content';
-import { extra } from '../content/extra';
+import { extraOf, findPractice, isPractice, practiceIds, stops, units } from '../content';
+import { skillOf, freshIds } from '../content/skills';
 import type { Item, Learn, Practice, Unit } from '../content/types';
+import { projectOf } from '../content/projects';
 import { walks, type Walk } from '../content/walks';
 import * as P from '../lib/progress';
 import { play } from '../lib/sound';
@@ -26,7 +27,9 @@ function lessonSteps(id: string): Step[] {
     const before = items[i - 1];
     return { id: `${id}/${i}`, item, reminder: before?.t === 'learn' ? before : undefined };
   });
-  const more = extra[id].map((item, i): Step => ({ id: `${id}/x${i}`, item, extra: true }));
+  // Two questions, then a line of your own, twice.
+  const order = [0, 1, 4, 2, 3, 5];
+  const more = order.map((i): Step => ({ id: `${id}/x${i}`, item: extraOf(id)[i], extra: true }));
   return [steps[0], { id: `${id}/walk`, item: walks[id] }, ...steps.slice(1, -1), ...more, steps.at(-1)!];
 }
 
@@ -42,18 +45,25 @@ function reviewSteps(p: P.Progress): Step[] {
 }
 const toSteps = (ids: string[]): Step[] => ids.map(id => ({ id, item: findPractice(id)! }));
 
+/** The idea told in a new way, fresh questions, then the ones that went wrong before. */
+function weakSteps(id: string, p: P.Progress): Step[] {
+  const s = skillOf(id)!, learn: Learn = { t: 'learn', title: s.title, body: s.idea, code: s.code };
+  const old = p.missed.filter(m => s.ids.includes(m)).slice(0, 2);
+  return [{ id: `${s.lesson}/idea`, item: learn }, ...toSteps(freshIds(s)).map((x, i) => (i ? x : { ...x, reminder: learn })), ...toSteps(old)];
+}
+
 /** A question answered wrongly, and what was answered. */
 type Miss = { id: string; mine?: string };
 
 /** What is being played. `test` holds a unit id. */
-export type Play = { kind: 'lesson' | 'test'; id: string } | { kind: 'daily' | 'review' };
+export type Play = { kind: 'lesson' | 'test' | 'weak'; id: string } | { kind: 'daily' | 'review' };
 
 export function Session({ play: mode }: { play: Play }) {
   const lesson = mode.kind === 'lesson' ? mode.id : null;
   const test = mode.kind === 'test' ? units.find(u => u.id === mode.id)! : null;
   const { p, set } = useStore();
   const help = useHelp();
-  const [steps, setSteps] = useState(() => (lesson ? lessonSteps(lesson) : test ? toSteps(P.testIds(test.id)) : mode.kind === 'daily' ? toSteps(P.dailyIds(p)) : reviewSteps(p)));
+  const [steps, setSteps] = useState(() => (lesson ? lessonSteps(lesson) : test ? toSteps(P.testIds(test.id)) : mode.kind === 'daily' ? toSteps(P.dailyIds(p)) : mode.kind === 'weak' ? weakSteps(mode.id, p) : reviewSteps(p)));
   const [repeat] = useState(() => !!lesson && lesson in p.done);
   const [at, setAt] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
@@ -67,7 +77,7 @@ export function Session({ play: mode }: { play: Play }) {
   const usesHearts = !!lesson && !repeat;
   const step = steps[at];
   const specific = result && !result.ok && result.mine !== undefined && step && isTask(step.item) ? whatWentWrong(step.item, step.id, result.mine) : '';
-  const leave = `Leave this ${lesson ? 'lesson' : test ? 'test' : 'review'}?`;
+  const leave = `Leave this ${lesson ? 'lesson' : test ? 'test' : mode.kind === 'weak' ? 'practice' : 'review'}?`;
 
   useEffect(() => { body.current?.scrollTo(0, 0); }, [at]);
 
@@ -103,7 +113,7 @@ export function Session({ play: mode }: { play: Play }) {
   const done = (r: Result) => {
     void play(r.ok ? 'right' : 'wrong');
     setResult(r);
-    if (!step.again) set(q => P.remember(q, step.id, r.ok));
+    if (!step.again) set(q => P.addSlips(P.remember(q, step.id, r.ok), step.id, r.ok, mode.kind === 'weak'));
     if (r.ok) {
       if (!lesson || step.again) set(q => ({ ...q, missed: q.missed.filter(id => id !== step.id) }));
       return;
@@ -163,7 +173,7 @@ export function Session({ play: mode }: { play: Play }) {
       </header>
       <main className="work" ref={body}>
         <div className="col" key={at}>
-          {step.extra && !step.again && <p className="again extra">{usesHearts ? 'Extra practice. No hearts lost here' : 'Extra practice'}</p>}
+          {step.extra && !step.again && <p className="again extra">{usesHearts ? (step.item.t === 'code' ? 'Your turn to write. No hearts lost here' : 'Extra practice. No hearts lost here') : (step.item.t === 'code' ? 'Your turn to write' : 'Extra practice')}</p>}
           {step.again && <p className="again"><Icon name="repeat" size={18} />Try this one again</p>}
           {isTask(step.item)
             ? <Exercise ex={step.item} id={step.id} result={result} done={done} exam={!!test} aid={!result && !test && <Aid step={step} />} />
@@ -210,7 +220,7 @@ export function Session({ play: mode }: { play: Play }) {
 /** Support shown under a question while the learner is not yet on their own. */
 function Aid({ step }: { step: Step }) {
   const { item, reminder } = step;
-  const start = item.t === 'code' ? topicOf(step.id).hints[0] : null;
+  const start = item.t === 'code' ? item.hint ?? topicOf(step.id).hints[0] : null;
   if (!start && !reminder) return null;
   return (
     <aside className="aid">
@@ -218,7 +228,7 @@ function Aid({ step }: { step: Step }) {
       <div>
         <b>{start ? 'How to start' : 'Remember'}</b>
         <p><Rich>{start ?? reminder!.body}</Rich></p>
-        {!start && <p className="free">This one does not cost a heart.</p>}
+        {!start && !step.id.includes('.') && <p className="free">This one does not cost a heart.</p>}
       </div>
     </aside>
   );
@@ -320,14 +330,16 @@ function Finished({ xp, share, mode }: { xp: number; share: number; mode: Play }
   return (
     <main className="screen center done">
       <Goat mood="cheer" size={170} />
-      <h1>{mode.kind === 'daily' ? 'Daily review done' : !lesson ? 'Review finished' : last ? 'You reached the summit' : 'Lesson complete'}</h1>
+      <h1>{mode.kind === 'weak' ? 'Nice work' : mode.kind === 'daily' ? 'Daily review done' : !lesson ? 'Review finished' : last ? 'You reached the summit' : 'Lesson complete'}</h1>
       <dl className="tally">
         <div><dt>XP earned</dt><dd>{xp}</dd></div>
         <div><dt>Right first time</dt><dd>{Math.round(share * 100)}%</dd></div>
         <div><dt>Day streak</dt><dd>{days}</dd></div>
       </dl>
       <p>{today >= p.goal ? `Daily goal reached: ${today} of ${p.goal} XP.` : `${p.goal - today} XP to go for today's goal.`}{!lesson && ' You earned a heart.'}</p>
+      {mode.kind === 'weak' && <p>{(p.slips[mode.id] ?? 0) >= P.WEAK ? `“${skillOf(mode.id)!.title}” stays on your list a little longer. Try it again tomorrow.` : `“${skillOf(mode.id)!.title}” is no longer a weak spot.`}</p>}
       <button className="btn go" id="next" autoFocus onClick={goHome}>Continue</button>
+      {unit && P.testOpen(p, unit.id) && !p.projects[projectOf(unit.id).id]?.done && <button className="btn" onClick={() => go(`project-${projectOf(unit.id).id}`)}><Icon name="hammer" />Build the project</button>}
       {unit && P.testOpen(p, unit.id) && !P.passed(p, unit.id) && <button className="btn" onClick={() => go(`test-${unit.id}`)}><Icon name="medal" />Take the unit test</button>}
       {lesson && p.missed.length > 0 && <button className="link" onClick={() => go('review')}>Review {p.missed.length} {p.missed.length === 1 ? 'mistake' : 'mistakes'}</button>}
     </main>

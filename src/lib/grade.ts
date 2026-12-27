@@ -8,6 +8,10 @@ export type RunResult = {
   /** Message from a failed check. */
   failed: string | null;
   advice: Advice | null;
+  /** The question the program is waiting on, or null when it has ended. */
+  ask: string | null;
+  /** The output without what was typed in. */
+  plain: string;
 };
 
 export type Step = {
@@ -16,7 +20,7 @@ export type Step = {
   /** What the line is about to do, in plain words. */
   say: string;
 };
-export type Trace = { steps: Step[]; error: string | null; kind: string | null; line: number | null; cut: boolean; advice: Advice | null };
+export type Trace = { steps: Step[]; error: string | null; kind: string | null; line: number | null; cut: boolean; advice: Advice | null; ask: string | null };
 
 /** Ignore trailing spaces and blank lines at either end; everything else must match. */
 export const tidy = (s: string) =>
@@ -35,6 +39,7 @@ const withoutComments = (code: string) => code.replace(/^\s*#.*$/gm, '');
 /** Returns null when the code passes, otherwise what to tell the learner. */
 export function gradeCode(ex: Code, code: string, run: RunResult): string | null {
   if (run.kind) return explainError(run);
+  if (run.ask !== null) return 'Your program is still waiting for an answer. It asks more questions than this task needs.';
   const missing = ex.must?.find(([re]) => !new RegExp(re).test(withoutComments(code)));
   if (missing) return missing[1];
   if (run.failed) return run.failed;
@@ -42,6 +47,32 @@ export function gradeCode(ex: Code, code: string, run: RunResult): string | null
     return explainOutput(tidy(run.out), tidy(ex.out));
   }
   return null;
+}
+
+type Run = (code: string, check?: string, opts?: { inputs?: string[]; setup?: string }) => Promise<RunResult>;
+
+/** Runs the code and grades it. A task with `tests` is tried once for each of them, with different answers typed in. */
+export async function testCode(ex: Code, code: string, run: Run): Promise<{ run: RunResult; problem: string | null }> {
+  if (!ex.tests) {
+    const r = await run(code, ex.check);
+    return { run: r, problem: gradeCode(ex, code, r) };
+  }
+  let r!: RunResult;
+  for (const t of ex.tests) {
+    r = await run(code, t.check, { inputs: t.inputs, setup: t.setup });
+    const typed = t.inputs?.length ? `I typed ${t.inputs.map(i => `\`${i}\``).join(', then ')}. ` : '';
+    if (r.ask !== null) return { run: r, problem: `${typed}After that, your program asked another question: \`${r.ask.trim() || 'input()'}\`. It should not need one here.` };
+    const problem = gradeCode({ ...ex, tests: undefined }, code, r);
+    if (problem) return { run: r, problem: r.kind ? problem : typed + problem };
+    const lost = t.has?.find(h => !r.plain.includes(h));
+    if (lost !== undefined) {
+      const near = r.plain.toLowerCase().includes(lost.toLowerCase());
+      return { run: r, problem: `${typed}The output should contain \`${lost}\`. ${near ? 'Only the capital letters are different.' : ''}`.trim() };
+    }
+    const bad = t.not?.find(h => r.plain.includes(h));
+    if (bad !== undefined) return { run: r, problem: `${typed}The output should not contain \`${bad}\` in that case.` };
+  }
+  return { run: r, problem: null };
 }
 
 /** Says what is different between what was printed and what was asked for. */
