@@ -9,7 +9,7 @@ import { CodeBlock, Rich, highlight } from './text';
 
 export const Editor = lazy(() => import('./Editor'));
 
-export type Result = { ok: boolean; why: string; answer?: string };
+export type Result = { ok: boolean; why: string; answer?: string; /** What the learner answered, for explaining it. */ mine?: string };
 /** `exam` hides the hints during a unit test. */
 type Props<T> = { exam?: boolean; ex: T; id: string; result: Result | null; done: (r: Result) => void; aid?: ReactNode };
 
@@ -40,7 +40,7 @@ function ChoiceEx({ ex, result, done, aid }: Props<Choice>) {
             className={`option ${result ? (o === ex.options[0] ? 'right' : o === pick ? 'wrong' : '') : ''}`}><Rich>{o}</Rich></button>
         ))}
       </div>
-      {!result && <Check ready={pick !== null} onClick={() => done({ ok: pick === ex.options[0], why: ex.why, answer: ex.options[0] })} />}
+      {!result && <Check ready={pick !== null} onClick={() => done({ ok: pick === ex.options[0], why: ex.why, answer: ex.options[0], mine: pick! })} />}
     </>
   );
 }
@@ -57,7 +57,7 @@ function OutputEx({ ex, result, done, aid }: Props<Output>) {
         <textarea id="output" rows={Math.max(2, rows)} value={text} disabled={!!result} onChange={e => setText(e.target.value)}
           autoCapitalize="off" autoCorrect="off" autoComplete="off" spellCheck={false} />
       </label>
-      {!result && <Check ready={text.trim() !== ''} onClick={() => done({ ok: sameOutput(text, ex.answer), why: ex.why, answer: ex.answer })} />}
+      {!result && <Check ready={text.trim() !== ''} onClick={() => done({ ok: sameOutput(text, ex.answer), why: ex.why, answer: ex.answer, mine: text })} />}
     </>
   );
 }
@@ -83,7 +83,7 @@ function FillEx({ ex, result, done, aid }: Props<Fill>) {
       <div className="bank">
         {bank.map((b, i) => <button key={i} className="token" disabled={!!result || picks.includes(i) || !picks.includes(null)} onClick={() => put(i)}>{b}</button>)}
       </div>
-      {!result && <Check ready={!picks.includes(null)} onClick={() => done({ ok: mine === right, why: ex.why, answer: right })} />}
+      {!result && <Check ready={!picks.includes(null)} onClick={() => done({ ok: mine === right, why: ex.why, answer: right, mine })} />}
     </>
   );
 }
@@ -109,7 +109,7 @@ function OrderEx({ ex, result, done, aid }: Props<Order>) {
       <div className="pool">
         {bank.filter(l => !picks.includes(l)).map(l => <button key={l} className="line" onClick={() => setPicks(ps => [...ps, l])}>{highlight(l)}</button>)}
       </div>
-      {!result && <Check ready={picks.length === ex.lines.length} onClick={() => done({ ok: picks.join('\n') === ex.lines.join('\n'), why: ex.why, answer: ex.lines.join('\n') })} />}
+      {!result && <Check ready={picks.length === ex.lines.length} onClick={() => done({ ok: picks.join('\n') === ex.lines.join('\n'), why: ex.why, answer: ex.lines.join('\n'), mine: picks.join('\n') })} />}
     </>
   );
 }
@@ -126,7 +126,7 @@ function BugEx({ ex, result, done, aid }: Props<Bug>) {
             className={`line ${result ? (i === ex.line ? 'right' : i === pick ? 'wrong' : '') : ''}`}><i>{i + 1}</i>{l ? highlight(l) : ' '}</button></li>
         ))}
       </ol>
-      {!result && <Check ready={pick !== null} onClick={() => done({ ok: pick === ex.line, why: ex.why, answer: `Line ${ex.line + 1}: ${ex.fix.trim()}` })} />}
+      {!result && <Check ready={pick !== null} onClick={() => done({ ok: pick === ex.line, why: ex.why, answer: `Line ${ex.line + 1}: ${ex.fix.trim()}`, mine: String(pick) })} />}
     </>
   );
 }
@@ -162,7 +162,7 @@ function CodeEx({ ex, exam, id, result, done, aid }: Props<Code>) {
     const problem = gradeCode(ex, code, r);
     if (problem) {
       setFails(f => f + 1);
-      if (exam && fails === 2) return done({ ok: false, answer: ex.solution, why: 'That was the third try. This is one way to solve it.' });
+      if (exam && fails === 2) return done({ ok: false, answer: ex.solution, mine: code, why: 'That was the third try. This is one way to solve it.' });
       if (!r.kind) setTip(problem);
     } else {
       done({ ok: !shown, why: shown ? 'You looked at the answer, so this one will come back once more.' : 'Your code does exactly what was asked.' });

@@ -40,6 +40,9 @@ daily review draw from both the lessons and the extra practice. `npm test` runs 
 Saved progress refers to exercises by position, so add new ones at the end of a list in `extra.ts`
 rather than inserting or reordering.
 
+Every choice question needs a reason for each of its wrong options in `src/content/whynot.ts`. It is shown
+when a learner picks that option.
+
 Lessons are plain data in `src/content/`, with the exercise types described in `types.ts`. `npm test`
 checks that expected output is what Python prints, that puzzles have exactly one answer, and that code
 tasks accept their solution but not their starter code.

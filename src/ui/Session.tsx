@@ -9,7 +9,8 @@ import { runPython, warmUp } from '../runner';
 import type { RunResult } from '../lib/grade';
 import { Exercise, Terminal, type Result } from './Exercise';
 import { Goat } from './Goat';
-import { HelpButton, topicOf, workingCode } from './Help';
+import { rightCode, whatWentWrong } from '../lib/why';
+import { HelpButton, topicOf } from './Help';
 import { Icon } from './icons';
 import { go, goHome, useHelp, useStore } from './store';
 import { CodeBlock, Rich, highlight } from './text';
@@ -41,6 +42,9 @@ function reviewSteps(p: P.Progress): Step[] {
 }
 const toSteps = (ids: string[]): Step[] => ids.map(id => ({ id, item: findPractice(id)! }));
 
+/** A question answered wrongly, and what was answered. */
+type Miss = { id: string; mine?: string };
+
 /** What is being played. `test` holds a unit id. */
 export type Play = { kind: 'lesson' | 'test'; id: string } | { kind: 'daily' | 'review' };
 
@@ -53,7 +57,7 @@ export function Session({ play: mode }: { play: Play }) {
   const [repeat] = useState(() => !!lesson && lesson in p.done);
   const [at, setAt] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
-  const [wrong, setWrong] = useState<string[]>([]);
+  const [wrong, setWrong] = useState<Miss[]>([]);
   const [begun, setBegun] = useState(!test);
   const [asking, setAsking] = useState(false);
   const [end, setEnd] = useState<{ xp: number; share: number } | null>(null);
@@ -62,6 +66,7 @@ export function Session({ play: mode }: { play: Play }) {
   const hearts = P.heartsNow(p);
   const usesHearts = !!lesson && !repeat;
   const step = steps[at];
+  const specific = result && !result.ok && result.mine !== undefined && step && isTask(step.item) ? whatWentWrong(step.item, step.id, result.mine) : '';
   const leave = `Leave this ${lesson ? 'lesson' : test ? 'test' : 'review'}?`;
 
   useEffect(() => { body.current?.scrollTo(0, 0); }, [at]);
@@ -103,7 +108,7 @@ export function Session({ play: mode }: { play: Play }) {
       if (!lesson || step.again) set(q => ({ ...q, missed: q.missed.filter(id => id !== step.id) }));
       return;
     }
-    if (!step.again) setWrong(w => [...w, step.id]);
+    if (!step.again) setWrong(w => [...w, { id: step.id, mine: r.mine }]);
     // A test asks each question once.
     if (!test) setSteps(s => [...s, { ...step, again: true }]);
     set(q => {
@@ -179,12 +184,13 @@ export function Session({ play: mode }: { play: Play }) {
               <div>
                 <h2>{result.ok ? 'Correct' : 'Not quite'}</h2>
                 {!result.ok && result.answer && <pre tabIndex={0}>{result.answer}</pre>}
+                {specific && <p><Rich>{specific}</Rich></p>}
                 <p><Rich>{result.why}</Rich></p>
               </div>
             </div>
             <div className="more">
-              {isTask(step.item) && workingCode(step.item) && <button className="link" onClick={() => help({ kind: 'steps', code: workingCode(step.item as Practice)! })}>{step.item.t === 'bug' ? 'Step through the fix' : 'Step through the code'}</button>}
-              <button className="link" onClick={() => help({ kind: 'topic', id: step.id })}>Learn more</button>
+              {result.ok && isTask(step.item) && step.item.t !== 'code' && rightCode(step.item) && <button className="link" onClick={() => help({ kind: 'steps', code: rightCode(step.item as Practice)! })}>{step.item.t === 'bug' ? 'Step through the fix' : 'Step through the code'}</button>}
+              <button className="link" onClick={() => help({ kind: 'why', ex: step.item as Practice, id: step.id, mine: result.ok ? undefined : result.mine })}>{result.ok ? 'Learn more' : 'Show me what went wrong'}</button>
             </div>
             <button className="btn" id="next" onClick={next}>Continue</button>
           </div>
@@ -274,12 +280,12 @@ function OutOfHearts() {
 }
 
 /** The score, and which lessons to go over again. */
-function TestResult({ xp, share, unit, steps, wrong }: { xp: number; share: number; unit: Unit; steps: Step[]; wrong: string[] }) {
+function TestResult({ xp, share, unit, steps, wrong }: { xp: number; share: number; unit: Unit; steps: Step[]; wrong: Miss[] }) {
   const help = useHelp();
   const pass = share >= P.TEST_PASS;
   const rows = unit.lessons.map(l => {
     const mine = steps.filter(s => s.id.split('/')[0] === l.id);
-    return { l, of: mine.length, right: mine.filter(s => !wrong.includes(s.id)).length };
+    return { l, of: mine.length, right: mine.filter(s => !wrong.some(w => w.id === s.id)).length, missed: wrong.filter(w => w.id.split('/')[0] === l.id) };
   });
   const weak = rows.some(r => r.right < r.of);
   return (
@@ -288,9 +294,13 @@ function TestResult({ xp, share, unit, steps, wrong }: { xp: number; share: numb
       <h1>{pass ? 'Test passed' : 'Not passed yet'}</h1>
       <p>{steps.length - wrong.length} of {steps.length} right in {unit.title}, and {xp} XP earned. {!pass && `You need ${Math.ceil(steps.length * P.TEST_PASS)} to pass.`}</p>
       <ul className="score">
-        {rows.map(({ l, of, right }) => (
+        {rows.map(({ l, of, right, missed }) => (
           <li key={l.id}><div><b>{l.title}</b><span>{right} of {of} right</span></div>
-            {right < of ? <button className="link" onClick={() => help({ kind: 'topic', id: l.id })}>Read again</button> : <Icon name="check" />}</li>
+            {right === of && <Icon name="check" />}
+            {missed.map(({ id, mine }) => {
+              const ex = findPractice(id)!;
+              return <button key={id} className="miss" onClick={() => help({ kind: 'why', ex, id, mine })}><span>{ex.t === 'output' ? `What will this print? ${ex.code.split('\n')[0]} …` : ex.ask.replaceAll('`', '')}</span><b>See why</b></button>;
+            })}</li>
         ))}
       </ul>
       {weak && <p>The questions you missed come back in your daily review.</p>}

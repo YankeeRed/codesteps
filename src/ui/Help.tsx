@@ -2,40 +2,33 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { stops, tiers } from '../content';
 import { errorGuide, topics, type Topic } from '../content/guide';
 import type { Practice } from '../content/types';
-import { fillCode, type Trace } from '../lib/grade';
+import type { Trace } from '../lib/grade';
+import { rightCode } from '../lib/why';
+import { whyNot } from '../content/whynot';
 import { tracePython } from '../runner';
 import { AdviceBox } from './Advice';
 import { Goat } from './Goat';
 import { Icon } from './icons';
 import { HelpContext, useHelp, type HelpView } from './store';
 import { CodeBlock, Rich, highlight } from './text';
+import { Why } from './Why';
 
 export const topicOf = (exerciseId: string) => topics.find(t => t.id === exerciseId.split('/')[0])!;
 const titleOf = (id: string) => stops.find(s => s.lesson.id === id)!.lesson.title;
 
-/** The finished, working code of an exercise, if it has any. */
-export function workingCode(ex: Practice): string | undefined {
+/** From a nudge to the full explanation. */
+function hintsFor(ex: Practice, id: string, topic: Topic): string[] {
   switch (ex.t) {
-    case 'choice': case 'output': return ex.code;
-    case 'fill': return fillCode(ex.code, ex.blanks);
-    case 'order': return ex.lines.join('\n');
-    case 'bug': return ex.code.split('\n').map((l, i) => (i === ex.line ? ex.fix : l)).join('\n');
-    case 'code': return undefined;
-  }
-}
-
-function hintsFor(ex: Practice, topic: Topic): string[] {
-  switch (ex.t) {
-    case 'choice': return [`It is not this one: ${ex.options.at(-1)}`];
+    case 'choice': return [`It is not this one: ${ex.options.at(-1)}. ${whyNot[id][1]}`, ex.why];
     case 'output': {
       const lines = ex.answer.split('\n');
-      return ['Go line by line. Write down the value of each variable as it changes.', lines.length > 1 ? `It prints ${lines.length} lines. The first is \`${lines[0]}\`.` : `The answer is ${ex.answer.length} ${ex.answer.length === 1 ? 'character' : 'characters'} long and starts with \`${ex.answer[0]}\`.`];
+      return ['Go line by line. Write down the value of each variable as it changes.', lines.length > 1 ? `It prints ${lines.length} lines. The first is \`${lines[0]}\`.` : `The answer is ${ex.answer.length} ${ex.answer.length === 1 ? 'character' : 'characters'} long and starts with \`${ex.answer[0]}\`.`, ex.why];
     }
-    case 'fill': return ex.blanks.length > 1 ? [`The first blank is \`${ex.blanks[0]}\`.`] : [`It is not \`${ex.extra[0].trim()}\`.`];
-    case 'order': return [`It starts with \`${ex.lines[0]}\`.`, `It ends with \`${ex.lines.at(-1)!.trim()}\`.`];
+    case 'fill': return ex.blanks.length > 1 ? [`The first blank is \`${ex.blanks[0]}\`.`, ex.why] : [`It is not \`${ex.extra[0].trim()}\`.`, ex.why];
+    case 'order': return [`It starts with \`${ex.lines[0]}\`.`, `It ends with \`${ex.lines.at(-1)!.trim()}\`.`, ex.why];
     case 'bug': {
       const n = ex.code.split('\n').length, other = ex.line ? ex.line - 1 : Math.min(1, n - 1);
-      return [`Look closely at lines ${Math.min(ex.line, other) + 1} and ${Math.max(ex.line, other) + 1}.`];
+      return [`Look closely at lines ${Math.min(ex.line, other) + 1} and ${Math.max(ex.line, other) + 1}.`, ex.why];
     }
     case 'code': return topic.hints;
   }
@@ -46,8 +39,8 @@ export function HelpProvider({ children }: { children: ReactNode }) {
   return (
     <HelpContext.Provider value={open}>
       {children}
-      {view && <Sheet key={JSON.stringify(view)} tall={view.kind === 'steps'} title={view.kind === 'steps' ? 'Step through the code' : view.kind === 'hints' ? 'Help' : titleOf(topicOf(view.id).id)} close={() => open(null)}>
-        {view.kind === 'steps' ? <Steps code={view.code} hint={view.ex && view.id ? () => open({ kind: 'hints', ex: view.ex!, id: view.id! }) : undefined} close={() => open(null)} /> : view.kind === 'hints' ? <Hints ex={view.ex} id={view.id} /> : <TopicView topic={topicOf(view.id)} />}
+      {view && <Sheet key={JSON.stringify(view)} tall={view.kind === 'steps'} title={view.kind === 'steps' ? 'Step through the code' : view.kind === 'hints' ? 'Help' : view.kind === 'why' ? (view.mine === undefined ? 'About this question' : 'What went wrong') : titleOf(topicOf(view.id).id)} close={() => open(null)}>
+        {view.kind === 'steps' ? <Steps code={view.code} hint={view.ex && view.id ? () => open({ kind: 'hints', ex: view.ex!, id: view.id! }) : undefined} close={() => open(null)} /> : view.kind === 'hints' ? <Hints ex={view.ex} id={view.id} /> : view.kind === 'why' ? <><Why ex={view.ex} id={view.id} mine={view.mine} /><WholeLesson id={view.id} /></> : <TopicView topic={topicOf(view.id)} />}
       </Sheet>}
     </HelpContext.Provider>
   );
@@ -88,18 +81,21 @@ function Sheet({ title, tall, close, children }: { title: string; tall: boolean;
 const seen = new Map<string, number>();
 
 function Hints({ ex, id }: { ex: Practice; id: string }) {
-  const topic = topicOf(id), hints = hintsFor(ex, topic);
+  const topic = topicOf(id), hints = hintsFor(ex, id, topic);
+  const help = useHelp(), code = ex.t === 'output' || ex.t === 'choice' ? rightCode(ex) : undefined;
   const [n, setN] = useState(seen.get(id) ?? (ex.t === 'code' ? 2 : 1)); // a coding task already shows its first hint
   useEffect(() => { seen.set(id, n); }, [id, n]);
   return (
     <>
       <ol className="hints">{hints.slice(0, n).map((h, i) => <li key={i}><Rich>{h}</Rich></li>)}</ol>
       {n < hints.length && <button className="btn" onClick={() => setN(n + 1)}>Show a bigger hint</button>}
-      <h3>About this lesson: {titleOf(topic.id)}</h3>
-      <TopicView topic={topic} />
+      {code && n >= hints.length && <button className="btn" onClick={() => help({ kind: 'steps', code })}>Step through the code with me</button>}
+      <WholeLesson id={id} />
     </>
   );
 }
+
+const WholeLesson = ({ id }: { id: string }) => <Fold title={`Read about the lesson: ${titleOf(topicOf(id).id)}`}><TopicView topic={topicOf(id)} /></Fold>;
 
 export function TopicView({ topic }: { topic: Topic }) {
   return (

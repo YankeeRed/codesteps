@@ -2,8 +2,9 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadPyodide } from 'pyodide';
-import { isPractice, stops, units } from '../src/content';
+import { findPractice, practiceIds, isPractice, stops, units } from '../src/content';
 import { extra } from '../src/content/extra';
+import { printedBy } from '../src/lib/why';
 import { walks } from '../src/content/walks';
 import { errorGuide, topics } from '../src/content/guide';
 import { explainError, explainOutput, fillCode, gradeCode, sameOutput, type RunResult, type Trace } from '../src/lib/grade';
@@ -176,6 +177,20 @@ describe('stepping through code', () => {
     const codes = [...topics.flatMap(t => t.examples.map(e => e.code)), ...stops.flatMap(s => s.lesson.items.flatMap(i => (i.t === 'learn' && i.code ? [i.code] : i.t === 'output' ? [i.code] : [])))];
     for (const c of codes) { const t = trace(c); if (!t.cut) expect(t.steps.at(-1)!.out, c).toBe(run(c).out); }
   });
+});
+
+it('finds the line that printed each line of output', () => {
+  for (const s of stops) for (const id of practiceIds(s.lesson)) {
+    const ex = findPractice(id)!;
+    if (ex.t !== 'output') continue;
+    const t = trace(ex.code);
+    if (t.cut) continue; // too long to trace to its end, so there is nothing to point at
+    ex.answer.split('\n').forEach((_, n) => expect(printedBy(t, ex.code, n), `${id} line ${n}`).not.toBeNull());
+  }
+  const code = 'def f():\n    print("in")\n    return "out"\n\nprint(f())\nprint("end")';
+  expect([0, 1, 2].map(n => printedBy(trace(code), code, n)?.line)).toEqual([2, 5, 6]);
+  const g = 'def g(n):\n    if n > 0:\n        g(n - 1)\n        print(n)\n\ng(2)';
+  expect(printedBy(trace(g), g, 1)).toMatchObject({ line: 4, say: expect.stringContaining('`2`') });
 });
 
 describe('advice on mistakes', () => {
