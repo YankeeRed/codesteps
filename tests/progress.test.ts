@@ -46,7 +46,7 @@ it('opens lessons in order, or from a chosen tier', () => {
 
 it('survives damaged or outdated saves', () => {
   expect(P.parse('{oops').xp).toBe(0);
-  expect(P.parse('{"v":1,"xp":7,"missed":["print/1","gone/2"]}')).toMatchObject({ xp: 7, goal: 30, missed: ['print/1'] });
+  expect(P.parse('{"v":1,"xp":7,"missed":["print/1","gone/2"]}')).toMatchObject({ xp: 7, goal: 30, sound: true, missed: ['print/1'] });
 });
 
 it('only offers a newer release that has a verifiable apk', () => {

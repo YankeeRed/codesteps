@@ -2,6 +2,7 @@ import { App as Native } from '@capacitor/app';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { stops } from '../content';
 import * as P from '../lib/progress';
+import { play, setSound } from '../lib/sound';
 import { isAndroid } from '../lib/update';
 import { Goat } from './Goat';
 import { Icon, type IconName } from './icons';
@@ -31,6 +32,12 @@ export function App() {
   const hash = useHash();
   const [, tick] = useState(0);
   useEffect(() => { P.save(p); }, [p]);
+  useEffect(() => { setSound(p.sound); }, [p.sound]);
+  useEffect(() => {
+    const tap = (e: MouseEvent) => { if ((e.target as Element).closest('.option, .token, .blank, .line, .node, .start, .tabs button')) void play('tap'); };
+    document.addEventListener('click', tap);
+    return () => document.removeEventListener('click', tap);
+  }, []);
   useEffect(() => { const t = setInterval(() => tick(n => n + 1), 30000); return () => clearInterval(t); }, []);
 
   useEffect(() => {

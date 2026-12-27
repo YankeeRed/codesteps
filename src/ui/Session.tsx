@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { findPractice, isPractice, stops } from '../content';
 import type { Item } from '../content/types';
 import * as P from '../lib/progress';
+import { play } from '../lib/sound';
 import { Exercise, type Result } from './Exercise';
 import { Goat } from './Goat';
 import { Icon } from './icons';
@@ -56,6 +57,7 @@ export function Session({ lesson }: { lesson: string | null }) {
       const r = P.addXp(q, xp);
       return lesson ? { ...r, done: { ...r.done, [lesson]: Math.max(r.done[lesson] ?? 0, share) } } : P.gainHeart(r);
     });
+    void play('done');
     setEnd({ xp, share });
   };
 
@@ -67,6 +69,7 @@ export function Session({ lesson }: { lesson: string | null }) {
   };
 
   const done = (r: Result) => {
+    void play(r.ok ? 'right' : 'wrong');
     setResult(r);
     if (r.ok) {
       if (!lesson || step.again) set(q => ({ ...q, missed: q.missed.filter(id => id !== step.id) }));

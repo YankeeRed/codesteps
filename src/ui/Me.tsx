@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { stops, tiers } from '../content';
 import * as P from '../lib/progress';
+import { play, setSound } from '../lib/sound';
 import { appVersion, isAndroid } from '../lib/update';
 import { Goat } from './Goat';
 import { Icon } from './icons';
@@ -53,6 +54,13 @@ export function Me() {
       <section>
         <h2>Daily goal</h2>
         <div className="seg">{P.GOALS.map(g => <button key={g} aria-pressed={p.goal === g} onClick={() => set(q => ({ ...q, goal: g }))}>{g} XP</button>)}</div>
+      </section>
+
+      <section>
+        <h2 id="sound">Sounds</h2>
+        <div className="seg two" role="group" aria-labelledby="sound">{[true, false].map(v => (
+          <button key={String(v)} aria-pressed={p.sound === v} onClick={() => { set(q => ({ ...q, sound: v })); setSound(v); void play('right'); }}>{v ? 'On' : 'Off'}</button>
+        ))}</div>
       </section>
 
       <section>

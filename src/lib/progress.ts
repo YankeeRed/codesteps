@@ -8,6 +8,7 @@ export type Progress = {
   v: 1;
   started: boolean;
   goal: number;
+  sound: boolean;
   xp: number;
   /** XP earned per local day, keyed YYYY-MM-DD. */
   days: Record<string, number>;
@@ -23,7 +24,7 @@ export type Progress = {
 };
 
 export const fresh = (): Progress => ({
-  v: 1, started: false, goal: 30, xp: 0, days: {}, done: {}, opened: [], hearts: MAX_HEARTS, heartsAt: 0, missed: [],
+  v: 1, started: false, goal: 30, sound: true, xp: 0, days: {}, done: {}, opened: [], hearts: MAX_HEARTS, heartsAt: 0, missed: [],
 });
 
 const KEY = 'codesteps';

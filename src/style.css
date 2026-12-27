@@ -156,6 +156,7 @@ p code, h1 code, .option code { background: #e1ece7; border-radius: 6px; padding
 .week div { display: grid; gap: 4px; } .week i { display: block; min-height: 4px; border-radius: 6px; background: #a8c5bd; } .week .hit { background: var(--orange); }
 .tier { justify-self: stretch; display: grid; grid-template-columns: 104px 1fr 56px; gap: 10px; align-items: center; font-size: 15px; } .tier span:last-child { text-align: right; }
 .seg { justify-self: stretch; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.seg.two { grid-template-columns: 1fr 1fr; }
 .seg button { min-height: 50px; border-radius: 14px; border: 2px solid var(--line); font-weight: 600; } .seg [aria-pressed=true] { background: var(--deep); border-color: var(--deep); color: #fff; }
 .sure { display: grid; gap: 10px; justify-self: stretch; }
 @media (prefers-reduced-motion: reduce) { *, .goat.cheer { animation: none !important; transition: none !important; } }
