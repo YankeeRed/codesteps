@@ -240,3 +240,7 @@ details { border: 2px solid var(--line); border-radius: 16px; } summary { paddin
 .release { display: grid; gap: 14px; } details .release { padding: 0 18px 16px; } .changes { display: grid; gap: 8px; } .changes h3 { margin: 0; justify-self: start; padding: 3px 12px; border-radius: 10px; font-size: 14px; }
 .changes.new h3 { background: #ffe0c9; color: #8a3409; } .changes.better h3 { background: #e1ece7; color: var(--pine); } .changes.fixed h3 { background: var(--good-bg); color: var(--good); }
 .changes ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; } .changes li p { color: var(--soft); font-size: 15px; }
+
+/* Programs, challenges and backup */
+.files { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 2px 16px; } .files button { flex: none; min-height: 48px; padding: 0 16px; border-radius: 14px; background: var(--mist); font-weight: 600; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .files [aria-pressed=true] { background: var(--deep); color: #fff; }
+.manage > div, .projects details > div { display: grid; gap: 10px; padding: 0 14px 14px; } .manage input, .me textarea { width: 100%; font: 16px var(--mono); min-height: 52px; padding: 10px 14px; border: 2px solid #8aa19d; border-radius: 14px; background: #fff; color: var(--ink); } .manage label { font-weight: 600; }

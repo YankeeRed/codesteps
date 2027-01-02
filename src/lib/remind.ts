@@ -36,3 +36,8 @@ export function planReminders(at: string, days: Progress['days']) {
     });
   }).catch(() => { /* reminders are a nicety; the app works without them */ });
 }
+
+/** One reminder in ten seconds, sent the same way as the daily ones. */
+export const testReminder = () => LocalNotifications.schedule({
+  notifications: [{ id: 99, title: 'Time to practise', body: 'This is a test. Your reminders work.', isExactNotification: false, schedule: { at: new Date(Date.now() + 10000), allowWhileIdle: true } }],
+});

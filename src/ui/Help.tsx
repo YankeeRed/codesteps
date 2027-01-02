@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { stops, tiers } from '../content';
+import { glossary } from '../content/glossary';
 import { errorGuide, topics, type Topic } from '../content/guide';
 import type { Practice } from '../content/types';
 import type { Trace } from '../lib/grade';
@@ -183,6 +184,7 @@ export function Guide() {
     const hit = (s: string) => words.every(w => s.toLowerCase().includes(w));
     return {
       topics: topics.filter(t => hit([titleOf(t.id), ...t.text, ...t.examples.flatMap(e => [e.note, e.code]), ...t.slips.flatMap(s => [s.why, s.right])].join(' '))),
+      words: glossary.filter(g => hit(`${g.word} ${g.means}`)),
       errors: errorGuide.filter(e => hit(`${e.name} error ${e.means} ${e.check}`)),
     };
   }, [q]);
@@ -207,7 +209,12 @@ export function Guide() {
           ))}
         </section>
       )}
-      {!list.topics.length && !list.errors.length && <p>Nothing matches “{q}”. Try a single word, such as list or loop.</p>}
+      {list.words.length > 0 && (
+        <section><h2>Words explained</h2>
+          {list.words.map(g => <Fold key={g.word} title={g.word}><div className="topic"><p><Rich>{g.means}</Rich></p>{g.code && <CodeBlock code={g.code} steps />}</div></Fold>)}
+        </section>
+      )}
+      {!list.topics.length && !list.errors.length && !list.words.length && <p>Nothing matches “{q}”. Try a single word, such as list or loop.</p>}
     </main>
   );
 }

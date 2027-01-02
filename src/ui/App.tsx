@@ -9,6 +9,7 @@ import { Guide, HelpProvider } from './Help';
 import { Icon, type IconName } from './icons';
 import { Me } from './Me';
 import { Playground } from './Playground';
+import { challenges } from '../content/challenges';
 import { projects } from '../content/projects';
 import { skills } from '../content/skills';
 import { planReminders } from '../lib/remind';
@@ -68,8 +69,9 @@ export function App() {
     : unit && P.testOpen(p, unit.id) ? { kind: 'test', id: unit.id }
     : skills.some(s => `weak-${s.id}` === hash) ? { kind: 'weak', id: hash.slice(5) }
     : hash === 'review' || hash === 'daily' ? { kind: hash } : null;
-  const project = p.started ? projects.find(x => `project-${x.id}` === hash && P.testOpen(p, x.unit)) : undefined;
+  const project = p.started ? [...projects, ...challenges].find(x => `project-${x.id}` === hash && P.testOpen(p, x.unit)) : undefined;
   const weak = P.weakSpots(p)[0];
+  const dare = challenges.find(x => P.testOpen(p, x.unit) && !p.projects[x.id]?.done);
   const tab = hash === 'me' || hash === 'playground' || hash === 'guide' ? hash : 'trail';
   const today = p.days[P.dayKey(new Date())] ?? 0;
 
@@ -91,6 +93,9 @@ export function App() {
               {tab === 'me' ? <Me /> : tab === 'guide' ? <Guide /> : tab === 'playground' ? <Playground /> : <Trail />}
               {tab === 'trail' && !P.dailyReady(p) && weak && (
                 <button className="daily" onClick={() => go(`weak-${weak.id}`)}><Icon name="bolt" /><span><b>{weak.title}</b>You mix this up. Let’s sort it out</span><b>Start</b></button>
+              )}
+              {tab === 'trail' && !P.dailyReady(p) && !weak && dare && (
+                <button className="daily" onClick={() => go(`project-${dare.id}`)}><Icon name="flag" /><span><b>Challenge: {dare.title}</b>{dare.about}</span><b>Try</b></button>
               )}
               {tab === 'trail' && P.dailyReady(p) && (
                 <button className="daily" onClick={() => go('daily')}><Icon name="repeat" /><span><b>Daily review</b>Keep what you learned fresh</span><b>Start</b></button>

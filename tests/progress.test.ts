@@ -2,6 +2,8 @@ import { expect, it } from 'vitest';
 import * as P from '../src/lib/progress';
 import { findPractice, practiceIds, stops, units } from '../src/content';
 import { reminderTimes } from '../src/lib/remind';
+import { makeBackup, readBackup } from '../src/lib/backup';
+import { addProgram, parseShelf, removeProgram } from '../src/lib/programs';
 import { newer } from '../src/lib/update';
 
 const now = new Date(2026, 2, 1, 9);
@@ -131,4 +133,24 @@ it('plans reminders for two weeks, leaving out days with practice', () => {
   expect(reminderTimes('18:30', {}, now)[0]).toEqual(new Date(2026, 2, 1, 18, 30));
   expect(reminderTimes('08:00', {}, now)[0]).toEqual(new Date(2026, 2, 2, 8, 0));
   expect(reminderTimes('', {}, now)).toEqual([]);
+});
+
+it('restores a backup exactly, and refuses a damaged one', () => {
+  const p = { ...P.fresh(), started: true, xp: 70, done: { print: 1 }, projects: { greeter: { part: 2, code: 'print("Żółć 🐐")', done: false } } };
+  const shelf = { at: 1, list: [{ name: 'a', code: 'x = "é"' }, { name: 'b', code: '' }] };
+  const text = makeBackup(p, shelf);
+  expect(readBackup(text)).toEqual({ progress: p, shelf });
+  expect(readBackup(`Here it is:\n${text.slice(0, 40)}\n${text.slice(40)}\n`)).toEqual({ progress: p, shelf });
+  for (const bad of ['', 'hello', text.slice(0, -30), 'CODESTEPS1:e30=']) expect(readBackup(bad)).toBeNull();
+});
+
+it('keeps the old playground program, and manages several', () => {
+  let s = parseShelf(null, 'print(1)');
+  expect(s).toEqual({ at: 0, list: [{ name: 'Program 1', code: 'print(1)' }] });
+  s = addProgram(addProgram(s));
+  expect(s.list.map(x => x.name)).toEqual(['Program 1', 'Program 2', 'Program 3']);
+  s = addProgram(removeProgram({ ...s, at: 1 }));
+  expect(new Set(s.list.map(x => x.name)).size).toBe(3);
+  expect(removeProgram(parseShelf(null, 'x')).list).toEqual([{ name: 'Program 1', code: '' }]);
+  expect(parseShelf('{"at":9,"list":[{"name":"a","code":"b"},{"bad":1}]}')).toEqual({ at: 0, list: [{ name: 'a', code: 'b' }] });
 });

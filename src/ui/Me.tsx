@@ -6,7 +6,8 @@ import { appVersion, isAndroid } from '../lib/update';
 import { Goat } from './Goat';
 import { Icon } from './icons';
 import { go, useHelp, useStore } from './store';
-import { allowReminders, canRemind } from '../lib/remind';
+import { allowReminders, canRemind, testReminder } from '../lib/remind';
+import { Backup } from './Backup';
 import { useUpdate } from './Updates';
 
 export function Me() {
@@ -19,6 +20,7 @@ export function Me() {
   const tests = units.filter(u => P.passed(p, u.id)).length;
   const help = useHelp(), weak = P.weakSpots(p).slice(0, 3);
   const [blocked, setBlocked] = useState(false);
+  const [sent, setSent] = useState(false);
   const remind = async (at: string) => {
     setBlocked(false);
     if (at && canRemind && !(await allowReminders())) return setBlocked(true);
@@ -81,6 +83,8 @@ export function Me() {
           <button key={String(v)} aria-pressed={!!p.remind === v} disabled={!canRemind} onClick={() => void remind(v ? p.remind || '18:30' : '')}>{v ? 'On' : 'Off'}</button>
         ))}</div>
         {p.remind && <label className="time" htmlFor="time">Remind me around<input id="time" type="time" value={p.remind} onChange={e => { if (e.target.value) void remind(e.target.value); }} /></label>}
+        {p.remind && canRemind && <button className="btn" onClick={() => void testReminder().then(() => setSent(true))}>Send a test reminder</button>}
+        {sent && <p role="status">It should arrive in about 10 seconds. Leave the app now to see it the usual way. Saving battery can delay it by a minute or more.</p>}
         <p>{blocked ? 'Notifications are blocked. Allow them for CodeSteps in the Android settings, then try again.' : !canRemind ? 'Reminders work in the Android app.' : p.remind ? 'Android may deliver it a little late to save battery. No reminder on days you already practised.' : 'A short nudge at a time you choose.'}</p>
       </section>
 
@@ -90,6 +94,8 @@ export function Me() {
           <button key={String(v)} aria-pressed={p.sound === v} onClick={() => { set(q => ({ ...q, sound: v })); setSound(v); void play('right'); }}>{v ? 'On' : 'Off'}</button>
         ))}</div>
       </section>
+
+      <Backup />
 
       <section>
         <h2>App</h2>

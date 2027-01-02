@@ -52,6 +52,8 @@ when a learner picks that option.
 - `src/content/write.ts`: two short writing tasks per lesson.
 - `src/content/projects.ts`: one project per unit. Each part has the whole program as its solution, and tests
   with the answers to type in.
+- `src/content/challenges.ts`: three problems per unit to solve without steps.
+- `src/content/glossary.ts`: programming words in plain language, in alphabetical order.
 - `src/content/skills.ts`: common mix-ups, the exercises that reveal them, and fresh questions.
 
 `input()` works by replaying the program from the start with every new answer, so random numbers are seeded.

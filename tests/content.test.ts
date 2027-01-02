@@ -4,6 +4,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { loadPyodide } from 'pyodide';
 import { findPractice, practiceIds, extraOf, isPractice, stops, units } from '../src/content';
 import { extra } from '../src/content/extra';
+import { challenges } from '../src/content/challenges';
+import { glossary } from '../src/content/glossary';
 import { asTask, projects } from '../src/content/projects';
 import { freshIds, skills } from '../src/content/skills';
 import type { Practice } from '../src/content/types';
@@ -289,4 +291,28 @@ describe('weak spots', () => {
     expect(run(s.code).kind).toBeNull();
     s.fresh.forEach(verify);
   });
+});
+
+describe('challenges', () => {
+  it('has three for every unit, with unique ids', () => {
+    for (const u of units) expect(challenges.filter(c => c.unit === u.id)).toHaveLength(3);
+    expect(new Set([...challenges, ...projects].map(c => c.id)).size).toBe(challenges.length + projects.length);
+  });
+  for (const c of challenges) it(c.id, async () => {
+    const t = asTask(c.parts[0]), grade = async (code: string) => (await testCode(t, code, async (a, k, o) => run(a, k, o))).problem;
+    expect(await grade(c.parts[0].solution)).toBeNull();
+    expect(await grade(c.start)).not.toBeNull();
+    // Showing every answer at once must not pass where the program has to choose.
+    if (c.parts[0].tests.length > 1) {
+      const asks = c.parts[0].tests[0].inputs!.map(() => 'input()').join('\n');
+      const first = c.parts[0].tests[0].has!.map(h => `print(${JSON.stringify(h)})`).join('\n');
+      expect(await grade(`${asks}\n${first}`), 'the answer to the first test alone').not.toBeNull();
+    }
+  });
+});
+
+it('explains words with examples that run', () => {
+  expect(glossary.map(g => g.word)).toEqual([...glossary.map(g => g.word)].sort((a, b) => a.localeCompare(b)));
+  expect(glossary).toHaveLength(42);
+  for (const g of glossary) if (g.code) expect(run(g.code).kind, g.word).toBeNull();
 });
